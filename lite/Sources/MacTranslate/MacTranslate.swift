@@ -143,10 +143,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HUDContentViewDelegate
     }
     
     public func startTranslation(for text: String) {
-        currentSourceText = text
+        let normalizedText = TextNormalizer.normalizeLineBreaks(text)
+        currentSourceText = normalizedText
         
         // 1. Detect language
-        let detected = LanguageDetector.shared.detectLanguage(in: text)
+        let detected = LanguageDetector.shared.detectLanguage(in: normalizedText)
         currentDetectedLanguage = detected
         currentSelectedSource = nil // default to Auto
         
@@ -156,7 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HUDContentViewDelegate
         
         // 3. Show HUD immediately near cursor with loading state
         floatingHUDPanel.hudContentView.update(
-            sourceText: text,
+            sourceText: normalizedText,
             targetText: L10n("hud.translating"),
             detectedLanguage: detected,
             selectedSourceLanguage: nil,
@@ -166,10 +167,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HUDContentViewDelegate
         floatingHUDPanel.showNearCursor()
         
         // 4. Perform translation
-        executeTranslation(sourceText: text, from: detected ?? "en", to: target)
+        executeTranslation(sourceText: normalizedText, from: detected ?? "en", to: target)
     }
     
-    private func executeTranslation(sourceText: String, from sourceLang: String, to targetLang: String) {
+    private func executeTranslation(sourceText: String, from sourceLang: String, to targetLang: String, updateSource: Bool = true) {
         activeTranslationTask?.cancel()
         
         let trimmed = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -180,7 +181,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HUDContentViewDelegate
                 detectedLanguage: currentDetectedLanguage,
                 selectedSourceLanguage: currentSelectedSource,
                 selectedTargetLanguage: targetLang,
-                statusMessage: L10n("hud.ane_offline")
+                statusMessage: L10n("hud.ane_offline"),
+                updateSource: updateSource
             )
             return
         }
@@ -203,7 +205,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HUDContentViewDelegate
                     detectedLanguage: currentDetectedLanguage,
                     selectedSourceLanguage: currentSelectedSource,
                     selectedTargetLanguage: targetLang,
-                    isCloudFallback: result.isCloudFallback
+                    isCloudFallback: result.isCloudFallback,
+                    updateSource: updateSource
                 )
                 floatingHUDPanel.hudContentView.setTranslatingState(isLoading: false)
             } catch {
@@ -214,7 +217,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HUDContentViewDelegate
                     detectedLanguage: currentDetectedLanguage,
                     selectedSourceLanguage: currentSelectedSource,
                     selectedTargetLanguage: targetLang,
-                    statusMessage: "⚠️ Error"
+                    statusMessage: "⚠️ Error",
+                    updateSource: updateSource
                 )
                 floatingHUDPanel.hudContentView.setTranslatingState(isLoading: false)
             }
@@ -304,13 +308,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HUDContentViewDelegate
     func hudContentViewDidEditSourceText(_ view: HUDContentView, newText: String) {
         let trimmed = newText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
+            currentSourceText = ""
             floatingHUDPanel.hudContentView.update(
-                sourceText: "",
+                sourceText: newText,
                 targetText: "",
                 detectedLanguage: nil,
                 selectedSourceLanguage: currentSelectedSource,
                 selectedTargetLanguage: currentSelectedTarget,
-                statusMessage: "Введіть текст для перекладу"
+                statusMessage: L10n("hud.type_prompt"),
+                updateSource: false
             )
             return
         }
@@ -328,7 +334,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HUDContentViewDelegate
         }
         
         let effectiveSource = currentSelectedSource ?? detected ?? "en"
-        executeTranslation(sourceText: newText, from: effectiveSource, to: currentSelectedTarget)
+        executeTranslation(sourceText: newText, from: effectiveSource, to: currentSelectedTarget, updateSource: false)
     }
     
     // MARK: - StatusBarControllerDelegate

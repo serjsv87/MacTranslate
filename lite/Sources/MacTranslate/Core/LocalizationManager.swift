@@ -84,8 +84,10 @@ public final class LocalizationManager: @unchecked Sendable {
             "hud.translating": "⏳ Translating...",
             "hud.inference": "⏳ Local inference...",
             "hud.type_prompt": "Type text to translate",
-            "hud.copy": "Copy [ ⌘↩ ]",
-            "hud.replace": "Paste to App [ ⌘V ]",
+            "hud.copy": "Copy [ ⌘C ]",
+            "hud.replace": "Paste to App [ ↩ ]",
+            "hud.copy_source_tooltip": "Copy original text",
+            "hud.copy_target_tooltip": "Copy translation",
             "hud.toast_copied": "Copied! ✓",
             "hud.toast_replaced": "Pasted to App! ✓",
             "hud.speak_tooltip": "Pronounce text",
@@ -136,6 +138,7 @@ public final class LocalizationManager: @unchecked Sendable {
             "settings.hotkey_timing": "Double-tap Timing Window:",
             
             "settings.dismiss_outside": "Dismiss popup when clicking outside",
+            "settings.dismiss_on_copy": "Close HUD automatically after copying",
             "settings.replace_directly": "Replace selected text directly on shortcut trigger",
             "settings.launch_at_login": "Launch MacTranslate automatically at login",
             
@@ -182,8 +185,10 @@ public final class LocalizationManager: @unchecked Sendable {
             "hud.translating": "⏳ Перекладаємо...",
             "hud.inference": "⏳ Локальний інференс...",
             "hud.type_prompt": "Введіть текст для перекладу",
-            "hud.copy": "Скопіювати [ ⌘↩ ]",
-            "hud.replace": "Вставити в текст [ ⌘V ]",
+            "hud.copy": "Скопіювати [ ⌘C ]",
+            "hud.replace": "Вставити [ ↩ ]",
+            "hud.copy_source_tooltip": "Скопіювати оригінал",
+            "hud.copy_target_tooltip": "Скопіювати переклад",
             "hud.toast_copied": "Скопійовано! ✓",
             "hud.toast_replaced": "Вставлено! ✓",
             "hud.speak_tooltip": "Озвучити текст",
@@ -234,6 +239,7 @@ public final class LocalizationManager: @unchecked Sendable {
             "settings.hotkey_timing": "Швидкість подвійного натискання:",
             
             "settings.dismiss_outside": "Закривати вікно при кліку поза ним",
+            "settings.dismiss_on_copy": "Закривати вікно після копіювання",
             "settings.replace_directly": "Вставляти переклад одразу замість виділеного",
             "settings.launch_at_login": "Запускати MacTranslate автоматично при вході",
             

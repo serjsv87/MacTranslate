@@ -12,13 +12,24 @@ public final class FloatingHUDPanel: NSPanel {
     public let hudContentView: HUDContentView
     
     nonisolated(unsafe) private var globalClickMonitor: Any?
+    nonisolated(unsafe) private var resizeObserver: Any?
+    
+    private static let widthKey = "hudWindowWidth"
+    private static let heightKey = "hudWindowHeight"
+    private static let defaultWidth: CGFloat = 500
+    private static let defaultHeight: CGFloat = 340
     
     public init() {
-        self.hudContentView = HUDContentView(frame: NSRect(x: 0, y: 0, width: 480, height: 280))
+        let savedWidth = UserDefaults.standard.double(forKey: Self.widthKey)
+        let savedHeight = UserDefaults.standard.double(forKey: Self.heightKey)
+        let initialWidth = savedWidth >= 440 ? CGFloat(savedWidth) : Self.defaultWidth
+        let initialHeight = savedHeight >= 290 ? CGFloat(savedHeight) : Self.defaultHeight
+        
+        self.hudContentView = HUDContentView(frame: NSRect(x: 0, y: 0, width: initialWidth, height: initialHeight))
         
         super.init(
-            contentRect: NSRect(x: 0, y: 0, width: 480, height: 280),
-            styleMask: [.borderless, .nonactivatingPanel],
+            contentRect: NSRect(x: 0, y: 0, width: initialWidth, height: initialHeight),
+            styleMask: [.borderless, .nonactivatingPanel, .resizable],
             backing: .buffered,
             defer: false
         )
@@ -28,8 +39,22 @@ public final class FloatingHUDPanel: NSPanel {
         backgroundColor = .clear
         hasShadow = true
         isMovableByWindowBackground = true
+        minSize = NSSize(width: 440, height: 290)
+        maxSize = NSSize(width: 1200, height: 900)
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         contentView = hudContentView
+        
+        resizeObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResizeNotification,
+            object: self,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self = self else { return }
+                UserDefaults.standard.set(Double(self.frame.width), forKey: Self.widthKey)
+                UserDefaults.standard.set(Double(self.frame.height), forKey: Self.heightKey)
+            }
+        }
     }
     
     public override var canBecomeKey: Bool {
@@ -45,16 +70,30 @@ public final class FloatingHUDPanel: NSPanel {
     }
     
     public override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let isVKey = (event.keyCode == 9)
-        let hasCmd = event.modifierFlags.contains(.command)
-        let hasCtrl = event.modifierFlags.contains(.control)
-        if isVKey && (hasCmd || hasCtrl) {
+        // When a text view is focused, let it handle native editing shortcuts (Cmd+A/C/V/X/Z) first.
+        if firstResponder is NSTextView {
+            if super.performKeyEquivalent(with: event) {
+                return true
+            }
+        }
+        
+        let isEnter = (event.keyCode == 36 || event.keyCode == 76)
+        let hasShift = event.modifierFlags.contains(.shift)
+        if isEnter && !hasShift {
             let target = hudContentView.targetText.trimmingCharacters(in: .whitespacesAndNewlines)
             if !target.isEmpty {
                 hudContentView.replaceClicked()
                 return true
             }
         }
+        
+        let isCKey = (event.keyCode == 8)
+        let hasCmd = event.modifierFlags.contains(.command)
+        if isCKey && hasCmd && !(firstResponder is NSTextView) {
+            hudContentView.copySmartSelectionOrTranslation()
+            return true
+        }
+        
         return super.performKeyEquivalent(with: event)
     }
     
@@ -73,8 +112,13 @@ public final class FloatingHUDPanel: NSPanel {
         let screen = NSScreen.screens.first { NSMouseInRect(mouseLoc, $0.frame, false) } ?? NSScreen.main ?? NSScreen.screens[0]
         let screenRect = screen.visibleFrame
         
-        let panelWidth: CGFloat = 490
-        let panelHeight: CGFloat = 315
+        let savedWidth = UserDefaults.standard.double(forKey: Self.widthKey)
+        let savedHeight = UserDefaults.standard.double(forKey: Self.heightKey)
+        let desiredWidth = savedWidth >= 440 ? CGFloat(savedWidth) : Self.defaultWidth
+        let desiredHeight = savedHeight >= 290 ? CGFloat(savedHeight) : Self.defaultHeight
+        
+        let panelWidth = min(desiredWidth, screenRect.width - 20)
+        let panelHeight = min(desiredHeight, screenRect.height - 20)
         
         // Target position: slightly offset from mouse cursor
         var targetX = mouseLoc.x + 12
@@ -133,6 +177,9 @@ public final class FloatingHUDPanel: NSPanel {
     deinit {
         if let monitor = globalClickMonitor {
             NSEvent.removeMonitor(monitor)
+        }
+        if let observer = resizeObserver {
+            NotificationCenter.default.removeObserver(observer)
         }
     }
 }

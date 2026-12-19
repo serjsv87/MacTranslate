@@ -284,7 +284,7 @@ public final class SettingsWindowController: NSWindowController, NSWindowDelegat
         }
         
         styleHeader(behaviorHeader, text: L10n("settings.section_behavior"))
-        autoCopyCheckbox.title = L10n("hud.copy")
+        autoCopyCheckbox.title = L10n("settings.dismiss_on_copy")
         autoDismissCheckbox.title = L10n("settings.dismiss_outside")
         replaceSelectedCheckbox.title = L10n("settings.replace_directly")
         

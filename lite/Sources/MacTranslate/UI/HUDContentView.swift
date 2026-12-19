@@ -14,33 +14,97 @@ public protocol HUDContentViewDelegate: AnyObject, Sendable {
     func hudContentViewDidEditSourceText(_ view: HUDContentView, newText: String)
 }
 
-final class SourceTextView: NSTextView {
-    var onCommandEnter: (() -> Void)?
-    var onCommandV: (() -> Bool)?
+@MainActor
+private func handleTextViewCommandShortcut(_ textView: NSTextView, event: NSEvent, onEmptyCopy: (() -> Void)? = nil) -> Bool {
+    let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+    let key = event.charactersIgnoringModifiers?.lowercased()
     
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.keyCode == 36 && event.modifierFlags.contains(.command) {
-            onCommandEnter?()
+    if flags == .command {
+        if key == "a" || event.keyCode == 0 {
+            textView.selectAll(nil)
             return true
         }
-        let isVKey = (event.keyCode == 9)
-        let hasCmd = event.modifierFlags.contains(.command)
-        let hasCtrl = event.modifierFlags.contains(.control)
-        if isVKey && (hasCmd || hasCtrl) {
-            if let handled = onCommandV?(), handled {
+        if key == "c" || event.keyCode == 8 {
+            if textView.selectedRange().length > 0 {
+                textView.copy(nil)
+            } else {
+                onEmptyCopy?()
+            }
+            return true
+        }
+        if textView.isEditable {
+            if key == "x" || event.keyCode == 7 {
+                textView.cut(nil)
                 return true
             }
-            if hasCtrl {
-                self.paste(nil)
+            if key == "v" || event.keyCode == 9 {
+                textView.paste(nil)
                 return true
             }
+            if key == "z" || event.keyCode == 6 {
+                textView.undoManager?.undo()
+                return true
+            }
+        }
+    } else if flags == [.command, .shift] && textView.isEditable {
+        if key == "z" || event.keyCode == 6 {
+            textView.undoManager?.redo()
+            return true
+        }
+    }
+    return false
+}
+
+final class SourceTextView: NSTextView {
+    var onEnter: (() -> Void)?
+    
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if handleTextViewCommandShortcut(self, event: event) {
+            return true
+        }
+        if (event.keyCode == 36 || event.keyCode == 76) && !event.modifierFlags.contains(.shift) {
+            onEnter?()
+            return true
         }
         return super.performKeyEquivalent(with: event)
     }
     
     override func keyDown(with event: NSEvent) {
-        if event.keyCode == 36 && event.modifierFlags.contains(.command) {
-            onCommandEnter?()
+        if (event.keyCode == 36 || event.keyCode == 76) && !event.modifierFlags.contains(.shift) {
+            onEnter?()
+            return
+        }
+        super.keyDown(with: event)
+    }
+    
+    override func paste(_ sender: Any?) {
+        if let raw = NSPasteboard.general.string(forType: .string) {
+            let normalized = TextNormalizer.normalizeLineBreaks(raw)
+            insertText(normalized, replacementRange: selectedRange())
+        } else {
+            super.paste(sender)
+        }
+    }
+}
+
+final class TargetTextView: NSTextView {
+    var onEnter: (() -> Void)?
+    var onCopy: (() -> Void)?
+    
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if handleTextViewCommandShortcut(self, event: event, onEmptyCopy: onCopy) {
+            return true
+        }
+        if (event.keyCode == 36 || event.keyCode == 76) && !event.modifierFlags.contains(.shift) {
+            onEnter?()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+    
+    override func keyDown(with event: NSEvent) {
+        if (event.keyCode == 36 || event.keyCode == 76) && !event.modifierFlags.contains(.shift) {
+            onEnter?()
             return
         }
         super.keyDown(with: event)
@@ -62,12 +126,14 @@ public final class HUDContentView: NSView {
     private let sourceCardView = NSView()
     private var sourceScrollView: NSScrollView!
     private var sourceTextView: NSTextView!
+    private let sourceCopyButton = NSButton()
     
     private let statusLabel = NSTextField(labelWithString: "⚡ Apple Neural Engine (офлайн)")
     
     private let targetCardView = NSView()
     private var targetScrollView: NSScrollView!
     private var targetTextView: NSTextView!
+    private let targetCopyButton = NSButton()
     
     private let copyButton = NSButton()
     private let replaceButton = NSButton()
@@ -142,6 +208,8 @@ public final class HUDContentView: NSView {
     public func refreshLocalizedStrings() {
         copyButton.title = L10n("hud.copy")
         replaceButton.title = L10n("hud.replace")
+        sourceCopyButton.toolTip = L10n("hud.copy_source_tooltip")
+        targetCopyButton.toolTip = L10n("hud.copy_target_tooltip")
         speakButton.toolTip = L10n("hud.speak_tooltip")
         coffeeButton.toolTip = L10n("hud.coffee_tooltip")
         settingsButton.toolTip = "\(L10n("hud.settings_tooltip")) (v\(UpdateChecker.currentVersion))"
@@ -185,10 +253,13 @@ public final class HUDContentView: NSView {
         closeButton.action = #selector(closeClicked)
         addSubview(closeButton)
         
+        let popUpMaxWidth = targetPopUp.widthAnchor.constraint(lessThanOrEqualToConstant: 230)
+        popUpMaxWidth.priority = .defaultHigh
+        
         NSLayoutConstraint.activate([
             sourcePopUp.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
             sourcePopUp.topAnchor.constraint(equalTo: topAnchor, constant: 12),
-            sourcePopUp.widthAnchor.constraint(equalToConstant: 165),
+            sourcePopUp.widthAnchor.constraint(greaterThanOrEqualToConstant: 140),
             
             swapButton.leadingAnchor.constraint(equalTo: sourcePopUp.trailingAnchor, constant: 8),
             swapButton.centerYAnchor.constraint(equalTo: sourcePopUp.centerYAnchor),
@@ -196,7 +267,9 @@ public final class HUDContentView: NSView {
             
             targetPopUp.leadingAnchor.constraint(equalTo: swapButton.trailingAnchor, constant: 8),
             targetPopUp.centerYAnchor.constraint(equalTo: sourcePopUp.centerYAnchor),
-            targetPopUp.widthAnchor.constraint(equalToConstant: 165),
+            targetPopUp.widthAnchor.constraint(equalTo: sourcePopUp.widthAnchor),
+            targetPopUp.trailingAnchor.constraint(lessThanOrEqualTo: closeButton.leadingAnchor, constant: -10),
+            popUpMaxWidth,
             
             closeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
             closeButton.centerYAnchor.constraint(equalTo: sourcePopUp.centerYAnchor),
@@ -228,18 +301,29 @@ public final class HUDContentView: NSView {
         customSource.insertionPointColor = NSColor.controlAccentColor
         customSource.drawsBackground = false
         customSource.delegate = self
-        customSource.onCommandEnter = { [weak self] in
-            self?.copyClicked()
-        }
-        customSource.onCommandV = { [weak self] in
-            guard let self = self else { return false }
+        customSource.onEnter = { [weak self] in
+            guard let self = self else { return }
             let target = self.targetTextView.string.trimmingCharacters(in: .whitespacesAndNewlines)
             if !target.isEmpty {
                 self.replaceClicked()
-                return true
             }
-            return false
         }
+        
+        sourceCopyButton.translatesAutoresizingMaskIntoConstraints = false
+        sourceCopyButton.bezelStyle = .inline
+        sourceCopyButton.isBordered = false
+        sourceCopyButton.imagePosition = .imageOnly
+        if let symbolImage = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: "Copy Source") {
+            let config = NSImage.SymbolConfiguration(pointSize: 12, weight: .regular)
+            sourceCopyButton.image = symbolImage.withSymbolConfiguration(config)
+        } else {
+            sourceCopyButton.title = "📋"
+        }
+        sourceCopyButton.contentTintColor = NSColor.secondaryLabelColor
+        sourceCopyButton.toolTip = L10n("hud.copy_source_tooltip")
+        sourceCopyButton.target = self
+        sourceCopyButton.action = #selector(sourceCopyClicked)
+        sourceCardView.addSubview(sourceCopyButton)
         
         sourceScrollView = NSScrollView()
         sourceScrollView.translatesAutoresizingMaskIntoConstraints = false
@@ -257,10 +341,15 @@ public final class HUDContentView: NSView {
             sourceCardView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
             sourceCardView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
             sourceCardView.topAnchor.constraint(equalTo: sourcePopUp.bottomAnchor, constant: 10),
-            sourceCardView.heightAnchor.constraint(equalToConstant: 80),
+            sourceCardView.heightAnchor.constraint(greaterThanOrEqualToConstant: 64),
+            
+            sourceCopyButton.topAnchor.constraint(equalTo: sourceCardView.topAnchor, constant: 6),
+            sourceCopyButton.trailingAnchor.constraint(equalTo: sourceCardView.trailingAnchor, constant: -6),
+            sourceCopyButton.widthAnchor.constraint(equalToConstant: 20),
+            sourceCopyButton.heightAnchor.constraint(equalToConstant: 20),
             
             sourceScrollView.leadingAnchor.constraint(equalTo: sourceCardView.leadingAnchor, constant: 6),
-            sourceScrollView.trailingAnchor.constraint(equalTo: sourceCardView.trailingAnchor, constant: -6),
+            sourceScrollView.trailingAnchor.constraint(equalTo: sourceCopyButton.leadingAnchor, constant: -4),
             sourceScrollView.topAnchor.constraint(equalTo: sourceCardView.topAnchor, constant: 6),
             sourceScrollView.bottomAnchor.constraint(equalTo: sourceCardView.bottomAnchor, constant: -6)
         ])
@@ -338,7 +427,7 @@ public final class HUDContentView: NSView {
         targetCardView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(targetCardView)
         
-        let customTarget = NSTextView()
+        let customTarget = TargetTextView()
         customTarget.isVerticallyResizable = true
         customTarget.isHorizontallyResizable = false
         customTarget.autoresizingMask = [.width]
@@ -350,6 +439,28 @@ public final class HUDContentView: NSView {
         customTarget.font = NSFont.systemFont(ofSize: 15, weight: .medium)
         customTarget.textColor = NSColor.textColor
         customTarget.drawsBackground = false
+        customTarget.onEnter = { [weak self] in
+            self?.replaceClicked()
+        }
+        customTarget.onCopy = { [weak self] in
+            self?.targetCopyClicked()
+        }
+        
+        targetCopyButton.translatesAutoresizingMaskIntoConstraints = false
+        targetCopyButton.bezelStyle = .inline
+        targetCopyButton.isBordered = false
+        targetCopyButton.imagePosition = .imageOnly
+        if let symbolImage = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: "Copy Target") {
+            let config = NSImage.SymbolConfiguration(pointSize: 12, weight: .regular)
+            targetCopyButton.image = symbolImage.withSymbolConfiguration(config)
+        } else {
+            targetCopyButton.title = "📋"
+        }
+        targetCopyButton.contentTintColor = NSColor.secondaryLabelColor
+        targetCopyButton.toolTip = L10n("hud.copy_target_tooltip")
+        targetCopyButton.target = self
+        targetCopyButton.action = #selector(targetCopyClicked)
+        targetCardView.addSubview(targetCopyButton)
         
         targetScrollView = NSScrollView()
         targetScrollView.translatesAutoresizingMaskIntoConstraints = false
@@ -363,14 +474,23 @@ public final class HUDContentView: NSView {
         
         targetCardView.addSubview(targetScrollView)
         
+        let ratioConstraint = targetCardView.heightAnchor.constraint(equalTo: sourceCardView.heightAnchor, multiplier: 1.15)
+        ratioConstraint.priority = .defaultHigh
+        
         NSLayoutConstraint.activate([
             targetCardView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
             targetCardView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
             targetCardView.topAnchor.constraint(equalTo: toneSegmentedControl.bottomAnchor, constant: 6),
-            targetCardView.heightAnchor.constraint(equalToConstant: 95),
+            targetCardView.heightAnchor.constraint(greaterThanOrEqualToConstant: 76),
+            ratioConstraint,
+            
+            targetCopyButton.topAnchor.constraint(equalTo: targetCardView.topAnchor, constant: 6),
+            targetCopyButton.trailingAnchor.constraint(equalTo: targetCardView.trailingAnchor, constant: -6),
+            targetCopyButton.widthAnchor.constraint(equalToConstant: 20),
+            targetCopyButton.heightAnchor.constraint(equalToConstant: 20),
             
             targetScrollView.leadingAnchor.constraint(equalTo: targetCardView.leadingAnchor, constant: 6),
-            targetScrollView.trailingAnchor.constraint(equalTo: targetCardView.trailingAnchor, constant: -6),
+            targetScrollView.trailingAnchor.constraint(equalTo: targetCopyButton.leadingAnchor, constant: -4),
             targetScrollView.topAnchor.constraint(equalTo: targetCardView.topAnchor, constant: 6),
             targetScrollView.bottomAnchor.constraint(equalTo: targetCardView.bottomAnchor, constant: -6)
         ])
@@ -380,7 +500,7 @@ public final class HUDContentView: NSView {
         copyButton.translatesAutoresizingMaskIntoConstraints = false
         copyButton.title = L10n("hud.copy")
         copyButton.bezelStyle = .rounded
-        copyButton.keyEquivalent = "\r"
+        copyButton.keyEquivalent = "c"
         copyButton.keyEquivalentModifierMask = [.command]
         copyButton.target = self
         copyButton.action = #selector(copyClicked)
@@ -389,6 +509,8 @@ public final class HUDContentView: NSView {
         replaceButton.translatesAutoresizingMaskIntoConstraints = false
         replaceButton.title = L10n("hud.replace")
         replaceButton.bezelStyle = .rounded
+        replaceButton.keyEquivalent = "\r"
+        replaceButton.keyEquivalentModifierMask = []
         replaceButton.target = self
         replaceButton.action = #selector(replaceClicked)
         addSubview(replaceButton)
@@ -438,6 +560,8 @@ public final class HUDContentView: NSView {
         addSubview(toastLabel)
         
         NSLayoutConstraint.activate([
+            targetCardView.bottomAnchor.constraint(equalTo: copyButton.topAnchor, constant: -10),
+            
             copyButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
             copyButton.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12),
             copyButton.heightAnchor.constraint(equalToConstant: 28),
@@ -523,19 +647,22 @@ public final class HUDContentView: NSView {
         selectedSourceLanguage: String?,
         selectedTargetLanguage: String,
         statusMessage: String? = nil,
-        isCloudFallback: Bool = false
+        isCloudFallback: Bool = false,
+        updateSource: Bool = true
     ) {
         isUpdatingUI = true
         defer { isUpdatingUI = false }
         
         self.detectedLanguage = detectedLanguage
         
-        // Update source text with proper attributes
-        let srcAttrs: [NSAttributedString.Key: Any] = [
-            .foregroundColor: NSColor.textColor,
-            .font: NSFont.systemFont(ofSize: 14)
-        ]
-        sourceTextView.textStorage?.setAttributedString(NSAttributedString(string: sourceText, attributes: srcAttrs))
+        // Update source text only when not actively editing in sourceTextView
+        if updateSource && sourceTextView.string != sourceText {
+            let srcAttrs: [NSAttributedString.Key: Any] = [
+                .foregroundColor: NSColor.textColor,
+                .font: NSFont.systemFont(ofSize: 14)
+            ]
+            sourceTextView.textStorage?.setAttributedString(NSAttributedString(string: sourceText, attributes: srcAttrs))
+        }
         
         // Update target text with proper attributes
         let tgtAttrs: [NSAttributedString.Key: Any] = [
@@ -639,11 +766,81 @@ public final class HUDContentView: NSView {
         delegate?.hudContentViewDidRequestClose(self)
     }
     
-    @objc private func copyClicked() {
-        let text = targetTextView.string.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+    @objc private func sourceCopyClicked() {
+        let textToCopy: String
+        let range = sourceTextView.selectedRange()
+        if range.length > 0, let str = (sourceTextView.string as NSString?)?.substring(with: range) {
+            let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
+            textToCopy = trimmed.isEmpty ? sourceTextView.string : trimmed
+        } else {
+            textToCopy = sourceTextView.string.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard !textToCopy.isEmpty else { return }
         showToast(L10n("hud.toast_copied"))
-        delegate?.hudContentViewDidRequestCopy(self, text: text)
+        delegate?.hudContentViewDidRequestCopy(self, text: textToCopy)
+    }
+    
+    @objc private func targetCopyClicked() {
+        let textToCopy: String
+        let range = targetTextView.selectedRange()
+        if range.length > 0, let str = (targetTextView.string as NSString?)?.substring(with: range) {
+            let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
+            textToCopy = trimmed.isEmpty ? targetTextView.string : trimmed
+        } else {
+            textToCopy = targetTextView.string.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard !textToCopy.isEmpty else { return }
+        showToast(L10n("hud.toast_copied"))
+        delegate?.hudContentViewDidRequestCopy(self, text: textToCopy)
+    }
+    
+    public func getSmartSelectionText() -> String? {
+        let isSourceFirstResponder = (window?.firstResponder === sourceTextView)
+        let isTargetFirstResponder = (window?.firstResponder === targetTextView)
+        
+        if isSourceFirstResponder {
+            let range = sourceTextView.selectedRange()
+            if range.length > 0, let str = (sourceTextView.string as NSString?)?.substring(with: range) {
+                let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
+            }
+        } else if isTargetFirstResponder {
+            let range = targetTextView.selectedRange()
+            if range.length > 0, let str = (targetTextView.string as NSString?)?.substring(with: range) {
+                let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
+            }
+        }
+        
+        let srcRange = sourceTextView.selectedRange()
+        if srcRange.length > 0, let str = (sourceTextView.string as NSString?)?.substring(with: srcRange) {
+            let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return trimmed }
+        }
+        
+        let tgtRange = targetTextView.selectedRange()
+        if tgtRange.length > 0, let str = (targetTextView.string as NSString?)?.substring(with: tgtRange) {
+            let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return trimmed }
+        }
+        
+        return nil
+    }
+    
+    public func copySmartSelectionOrTranslation() {
+        let textToCopy: String
+        if let selected = getSmartSelectionText(), !selected.isEmpty {
+            textToCopy = selected
+        } else {
+            textToCopy = targetTextView.string.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard !textToCopy.isEmpty else { return }
+        showToast(L10n("hud.toast_copied"))
+        delegate?.hudContentViewDidRequestCopy(self, text: textToCopy)
+    }
+    
+    @objc public func copyClicked() {
+        copySmartSelectionOrTranslation()
     }
     
     public var targetText: String {
@@ -684,9 +881,9 @@ extension HUDContentView: NSTextViewDelegate {
         guard !isUpdatingUI else { return }
         let newText = sourceTextView.string
         
-        // Debounce text changes (300ms)
+        // Debounce text changes (500ms)
         textChangeTimer?.invalidate()
-        textChangeTimer = Timer.scheduledTimer(withTimeInterval: 0.30, repeats: false) { [weak self] _ in
+        textChangeTimer = Timer.scheduledTimer(withTimeInterval: 0.50, repeats: false) { [weak self] _ in
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
                 self.delegate?.hudContentViewDidEditSourceText(self, newText: newText)
