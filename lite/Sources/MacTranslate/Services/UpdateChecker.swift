@@ -16,7 +16,7 @@ public final class UpdateChecker: Sendable {
         if let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String, !ver.isEmpty {
             return ver
         }
-        return "1.0.3"
+        return "1.0.4"
     }()
     
     private let repoOwner = "serjsv87"
@@ -40,25 +40,27 @@ public final class UpdateChecker: Sendable {
             return
         }
         
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10.0)
         request.setValue("application/vnd.github.v3+json", forHTTPHeaderField: "Accept")
         request.setValue("MacTranslate-App/\(Self.currentVersion)", forHTTPHeaderField: "User-Agent")
-        request.timeoutInterval = 10.0
         
         Task {
             do {
                 let (data, response) = try await URLSession.shared.data(for: request)
-                guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
+                guard let httpResponse = response as? HTTPURLResponse,
+                      httpResponse.statusCode == 200,
+                      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let tagName = json["tag_name"] as? String,
+                      let htmlUrl = json["html_url"] as? String else {
+                    if showUpToDateAlert {
+                        await MainActor.run {
+                            self.showCheckFailedAlert()
+                        }
+                    }
                     return
                 }
                 
                 defaults.set(now, forKey: self.lastCheckKey)
-                
-                guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                      let tagName = json["tag_name"] as? String,
-                      let htmlUrl = json["html_url"] as? String else {
-                    return
-                }
                 
                 let releaseName = (json["name"] as? String) ?? tagName
                 let body = (json["body"] as? String) ?? ""
@@ -70,15 +72,20 @@ public final class UpdateChecker: Sendable {
             } catch {
                 if showUpToDateAlert {
                     await MainActor.run {
-                        let alert = NSAlert()
-                        alert.messageText = L10n("update.check_failed_title")
-                        alert.informativeText = L10n("update.check_failed_desc")
-                        alert.addButton(withTitle: "OK")
-                        alert.runModal()
+                        self.showCheckFailedAlert()
                     }
                 }
             }
         }
+    }
+    
+    private func showCheckFailedAlert() {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = L10n("update.check_failed_title")
+        alert.informativeText = L10n("update.check_failed_desc")
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
     }
     
     private func handleReleaseResult(_ release: GitHubReleaseInfo, showUpToDateAlert: Bool) {
@@ -88,6 +95,7 @@ public final class UpdateChecker: Sendable {
         if isVersion(latestVersion, newerThan: current) {
             promptUpdateAvailable(release: release)
         } else if showUpToDateAlert {
+            NSApp.activate(ignoringOtherApps: true)
             let alert = NSAlert()
             alert.messageText = L10n("update.up_to_date_title")
             alert.informativeText = "\(L10n("update.up_to_date_desc")) (v\(current))"
@@ -97,6 +105,7 @@ public final class UpdateChecker: Sendable {
     }
     
     private func promptUpdateAvailable(release: GitHubReleaseInfo) {
+        NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "\(L10n("update.new_version_title")) (\(release.tagName))"
         alert.informativeText = "\(L10n("update.new_version_desc"))\n\n\(release.name)"
@@ -112,8 +121,10 @@ public final class UpdateChecker: Sendable {
     }
     
     public func isVersion(_ v1: String, newerThan v2: String) -> Bool {
-        let parts1 = v1.split(separator: ".").compactMap { Int($0) }
-        let parts2 = v2.split(separator: ".").compactMap { Int($0) }
+        let clean1 = v1.split(separator: "-", maxSplits: 1).first.map(String.init) ?? v1
+        let clean2 = v2.split(separator: "-", maxSplits: 1).first.map(String.init) ?? v2
+        let parts1 = clean1.split(separator: ".").compactMap { Int($0) }
+        let parts2 = clean2.split(separator: ".").compactMap { Int($0) }
         let maxCount = max(parts1.count, parts2.count)
         
         for i in 0..<maxCount {
