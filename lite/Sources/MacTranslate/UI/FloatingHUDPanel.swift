@@ -103,6 +103,14 @@ public final class FloatingHUDPanel: NSPanel {
             dismiss()
             return
         }
+        // Handle Enter / Return
+        if (event.keyCode == 36 || event.keyCode == 76) && !event.modifierFlags.contains(.shift) {
+            let target = hudContentView.targetText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !target.isEmpty {
+                hudContentView.replaceClicked()
+                return
+            }
+        }
         super.keyDown(with: event)
     }
     
