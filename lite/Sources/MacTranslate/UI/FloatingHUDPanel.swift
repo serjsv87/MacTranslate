@@ -87,9 +87,18 @@ public final class FloatingHUDPanel: NSPanel {
             }
         }
         
-        let isCKey = (event.keyCode == 8)
-        let hasCmd = event.modifierFlags.contains(.command)
-        if isCKey && hasCmd && !(firstResponder is NSTextView) {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let isVKey = (event.keyCode == 9 || event.charactersIgnoringModifiers?.lowercased() == "v")
+        if isVKey && (flags == .command || flags == .control) && !(firstResponder is NSTextView) {
+            let target = hudContentView.targetText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !target.isEmpty {
+                hudContentView.replaceClicked()
+                return true
+            }
+        }
+        
+        let isCKey = (event.keyCode == 8 || event.charactersIgnoringModifiers?.lowercased() == "c")
+        if isCKey && flags == .command && !(firstResponder is NSTextView) {
             hudContentView.copySmartSelectionOrTranslation()
             return true
         }
@@ -150,6 +159,7 @@ public final class FloatingHUDPanel: NSPanel {
         setFrame(NSRect(x: targetX, y: targetY, width: panelWidth, height: panelHeight), display: true)
         
         makeKeyAndOrderFront(nil)
+        makeFirstResponder(nil)
         setupOutsideClickMonitor()
     }
     
