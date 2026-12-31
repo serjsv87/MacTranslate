@@ -89,7 +89,7 @@ public final class UpdateChecker: Sendable {
         }
     }
     
-    private static func makeURL(host: String, path: String, queryItems: [URLQueryItem]? = nil) -> URL? {
+    nonisolated private static func makeURL(host: String, path: String, queryItems: [URLQueryItem]? = nil) -> URL? {
         var components = URLComponents()
         components.scheme = "https"
         components.host = host
@@ -98,7 +98,7 @@ public final class UpdateChecker: Sendable {
         return components.url
     }
     
-    private static func makeSession() -> URLSession {
+    nonisolated private static func makeSession() -> URLSession {
         let config = URLSessionConfiguration.ephemeral
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.urlCache = nil
@@ -107,14 +107,14 @@ public final class UpdateChecker: Sendable {
         return URLSession(configuration: config)
     }
     
-    private static func apiRequest(url: URL, currentVersion: String) -> URLRequest {
+    nonisolated private static func apiRequest(url: URL, currentVersion: String) -> URLRequest {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10.0)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("MacTranslate-App/\(currentVersion)", forHTTPHeaderField: "User-Agent")
         return request
     }
     
-    private static func parseReleaseJSON(_ json: [String: Any]) -> GitHubReleaseInfo? {
+    private nonisolated static func parseReleaseJSON(_ json: [String: Any]) -> GitHubReleaseInfo? {
         guard let tagName = json["tag_name"] as? String,
               let htmlUrl = json["html_url"] as? String else {
             return nil
@@ -152,7 +152,7 @@ public final class UpdateChecker: Sendable {
         )
     }
     
-    private static func fetchLatestGitHubRelease(
+    nonisolated private static func fetchLatestGitHubRelease(
         owner: String,
         repo: String,
         currentVersion: String
@@ -313,7 +313,7 @@ public final class UpdateChecker: Sendable {
     
     /// Extracts a strict semantic version (`major.minor` or `major.minor.patch`) from tags like `v1.0.5` or `1.0.4-1-gf2f0bda`.
     /// Returns `nil` for bare git commit hashes (e.g. `1346628` or `f2f0bda`).
-    public static func parseSemver(_ raw: String) -> [Int]? {
+    nonisolated public static func parseSemver(_ raw: String) -> [Int]? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             .trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
         let base = trimmed.split(separator: "-", maxSplits: 1).first.map(String.init) ?? trimmed
@@ -328,7 +328,7 @@ public final class UpdateChecker: Sendable {
         return nums
     }
     
-    public static func normalizedSemverString(from raw: String) -> String? {
+    nonisolated public static func normalizedSemverString(from raw: String) -> String? {
         guard let parts = parseSemver(raw) else { return nil }
         return parts.map(String.init).joined(separator: ".")
     }
