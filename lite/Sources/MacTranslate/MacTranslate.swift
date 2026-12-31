@@ -258,10 +258,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HUDContentViewDelegate
         
         Task { @MainActor in
             if let app = appToRestore, app != NSRunningApplication.current {
-                if #available(macOS 14.0, *) {
-                    NSApp.yieldActivation(to: app)
-                }
-                app.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
+                NSApp.yieldActivation(to: app)
+                app.activate(options: [.activateAllWindows])
             }
             // Allow macOS window manager 180ms to refocus the text input target
             try? await Task.sleep(nanoseconds: 180_000_000)
@@ -280,7 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HUDContentViewDelegate
     
     func hudContentViewDidRequestOpenSettings(_ view: HUDContentView) {
         SettingsWindowController.shared.showWindow(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
     }
     
     func hudContentViewDidChangeSourceLanguage(_ view: HUDContentView, newLanguage: String?) {
@@ -349,7 +347,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HUDContentViewDelegate
     
     func statusBarControllerDidRequestOpenSettings(_ controller: StatusBarController) {
         SettingsWindowController.shared.showWindow(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
     }
     
     func statusBarControllerDidChangeLanguagePair(_ controller: StatusBarController, primary: String, secondary: String) {
@@ -375,6 +373,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HUDContentViewDelegate
 @main
 enum MacTranslateMain {
     static func main() {
+        if CLIRunner.shouldRunCLI() {
+            CLIRunner.runAndExit()
+        }
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate

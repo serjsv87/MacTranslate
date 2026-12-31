@@ -128,7 +128,7 @@ public final class HUDContentView: NSView {
     private var sourceTextView: NSTextView!
     private let sourceCopyButton = NSButton()
     
-    private let statusLabel = NSTextField(labelWithString: "⚡ Apple Neural Engine (офлайн)")
+    private let statusLabel = NSTextField(labelWithString: L10n("hud.ane_offline"))
     
     private let targetCardView = NSView()
     private var targetScrollView: NSScrollView!
@@ -211,12 +211,19 @@ public final class HUDContentView: NSView {
         sourceCopyButton.toolTip = L10n("hud.copy_source_tooltip")
         targetCopyButton.toolTip = L10n("hud.copy_target_tooltip")
         speakButton.toolTip = L10n("hud.speak_tooltip")
+        ocrButton.toolTip = L10n("hud.ocr_tooltip_pro")
+        historyButton.toolTip = L10n("hud.history_tooltip_pro")
         coffeeButton.toolTip = L10n("hud.coffee_tooltip")
         settingsButton.toolTip = "\(L10n("hud.settings_tooltip")) (v\(UpdateChecker.currentVersion))"
         swapButton.toolTip = L10n("hud.swap_tooltip")
         closeButton.toolTip = L10n("hud.close_tooltip")
         downloadModelButton.title = L10n("hud.btn_download_model")
         downloadModelButton.toolTip = L10n("hud.download_tooltip")
+        toneSegmentedControl.setLabel(L10n("hud.tone_original"), forSegment: 0)
+        toneSegmentedControl.setLabel(L10n("hud.tone_business_pro"), forSegment: 1)
+        toneSegmentedControl.setLabel(L10n("hud.tone_casual_pro"), forSegment: 2)
+        toneSegmentedControl.setLabel(L10n("hud.tone_grammar_pro"), forSegment: 3)
+        toneSegmentedControl.setLabel(L10n("hud.tone_simplify_pro"), forSegment: 4)
         if downloadModelButton.isHidden {
             statusLabel.stringValue = L10n("hud.ane_offline")
         } else {
@@ -391,11 +398,11 @@ public final class HUDContentView: NSView {
     private func setupToneSelector() {
         toneSegmentedControl.translatesAutoresizingMaskIntoConstraints = false
         toneSegmentedControl.segmentCount = 5
-        toneSegmentedControl.setLabel("⚡ Оригінал", forSegment: 0)
-        toneSegmentedControl.setLabel("💼 Діловий [PRO]", forSegment: 1)
-        toneSegmentedControl.setLabel("💬 Розмовний [PRO]", forSegment: 2)
-        toneSegmentedControl.setLabel("✍️ Граматика [PRO]", forSegment: 3)
-        toneSegmentedControl.setLabel("✂️ Спростити [PRO]", forSegment: 4)
+        toneSegmentedControl.setLabel(L10n("hud.tone_original"), forSegment: 0)
+        toneSegmentedControl.setLabel(L10n("hud.tone_business_pro"), forSegment: 1)
+        toneSegmentedControl.setLabel(L10n("hud.tone_casual_pro"), forSegment: 2)
+        toneSegmentedControl.setLabel(L10n("hud.tone_grammar_pro"), forSegment: 3)
+        toneSegmentedControl.setLabel(L10n("hud.tone_simplify_pro"), forSegment: 4)
         toneSegmentedControl.selectedSegment = 0
         toneSegmentedControl.target = self
         toneSegmentedControl.action = #selector(toneClicked)
@@ -414,7 +421,7 @@ public final class HUDContentView: NSView {
     @objc private func toneClicked() {
         if toneSegmentedControl.selectedSegment != 0 {
             toneSegmentedControl.selectedSegment = 0
-            showToast("⭐️ ШІ-стилі доступні в MacTranslate Pro ($12/рік)")
+            showToast(L10n("hud.toast_pro_tones"))
         }
     }
     
@@ -524,7 +531,7 @@ public final class HUDContentView: NSView {
         
         ocrButton.translatesAutoresizingMaskIntoConstraints = false
         ocrButton.title = "📷"
-        ocrButton.toolTip = "Знімок екрана (OCR) [PRO]"
+        ocrButton.toolTip = L10n("hud.ocr_tooltip_pro")
         ocrButton.bezelStyle = .rounded
         ocrButton.target = self
         ocrButton.action = #selector(ocrClicked)
@@ -532,7 +539,7 @@ public final class HUDContentView: NSView {
         
         historyButton.translatesAutoresizingMaskIntoConstraints = false
         historyButton.title = "📜"
-        historyButton.toolTip = "Словник та Anki [PRO]"
+        historyButton.toolTip = L10n("hud.history_tooltip_pro")
         historyButton.bezelStyle = .rounded
         historyButton.target = self
         historyButton.action = #selector(historyClicked)
@@ -608,11 +615,11 @@ public final class HUDContentView: NSView {
     }
     
     @objc private func ocrClicked() {
-        showToast("⭐️ Знімок екрана (OCR) доступний у Pro ($12/рік)")
+        showToast(L10n("hud.toast_pro_ocr"))
     }
     
     @objc private func historyClicked() {
-        showToast("⭐️ Словник та Anki доступні у Pro ($12/рік)")
+        showToast(L10n("hud.toast_pro_history"))
     }
     
     private func populateLanguages() {

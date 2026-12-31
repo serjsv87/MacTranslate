@@ -49,9 +49,11 @@ public final class TranslationEngine: @unchecked Sendable {
     
     public init() {
         // Cache starts empty — no hardcoded test values.
-        // Asynchronously prefetch common models in background to warm cache.
-        Task { [weak self] in
-            await self?.prefetchCommonModels()
+        // Skip background prefetch in headless CLI mode to avoid unnecessary XPC waits.
+        if !CLIRunner.shouldRunCLI() {
+            Task { [weak self] in
+                await self?.prefetchCommonModels()
+            }
         }
     }
     
@@ -227,11 +229,49 @@ public final class TranslationEngine: @unchecked Sendable {
         return result.text
     }
     
+    /// Returns detailed on-device model availability with a 2.0s non-blocking XPC timeout: "installed", "supported", "unsupported", or "unknown".
+    public func modelAvailabilityStatus(from sourceLang: String, to targetLang: String) async -> String {
+        let s = sourceLang.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let t = targetLang.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !s.isEmpty, !t.isEmpty else { return "unsupported" }
+        if s == t { return "installed" }
+        let src = Locale.Language(identifier: s)
+        let tgt = Locale.Language(identifier: t)
+        let box = StatusBox()
+        
+        Task.detached(priority: .userInitiated) {
+            let localAvail = LanguageAvailability()
+            let status = await localAvail.status(from: src, to: tgt)
+            box.finish(status)
+        }
+        
+        let deadline = Date().addingTimeInterval(2.0)
+        box.waitForResult(deadline: deadline)
+        
+        guard box.isDone, let status = box.status else {
+            return "unknown"
+        }
+        switch status {
+        case .installed:
+            cacheStatus(true, for: "\(s)->\(t)")
+            return "installed"
+        case .supported:
+            cacheStatus(false, for: "\(s)->\(t)")
+            return "supported"
+        case .unsupported:
+            cacheStatus(false, for: "\(s)->\(t)")
+            return "unsupported"
+        @unknown default:
+            return "unsupported"
+        }
+    }
+    
     /// Translates text and returns metadata indicating whether it was processed on Apple Neural Engine or via Cloud.
     public func translateWithInfo(
         text: String,
         from sourceLang: String,
-        to targetLang: String
+        to targetLang: String,
+        offlineOnly: Bool = false
     ) async throws -> TranslationResult {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -253,26 +293,46 @@ public final class TranslationEngine: @unchecked Sendable {
         #if compiler(>=6.4)
         if #available(macOS 26.0, *) {
             let key = "\(s)->\(t)"
-            do {
-                let session: TranslationSession
-                if let cached = getCachedSession(for: key) as? TranslationSession {
-                    session = cached
-                } else {
-                    let src = Locale.Language(identifier: s)
-                    let tgt = Locale.Language(identifier: t)
-                    let newSession = TranslationSession(installedSource: src, target: tgt)
-                    try await newSession.prepareTranslation()
-                    cacheSession(newSession, for: key)
-                    session = newSession
+            let hasSession = (getCachedSession(for: key) != nil)
+            let availabilityStatus = hasSession ? "installed" : await modelAvailabilityStatus(from: s, to: t)
+            if availabilityStatus == "installed" || availabilityStatus == "unknown" {
+                do {
+                    let session: TranslationSession
+                    if let cached = getCachedSession(for: key) as? TranslationSession {
+                        session = cached
+                    } else {
+                        let src = Locale.Language(identifier: s)
+                        let tgt = Locale.Language(identifier: t)
+                        let newSession = TranslationSession(installedSource: src, target: tgt)
+                        try await newSession.prepareTranslation()
+                        cacheSession(newSession, for: key)
+                        session = newSession
+                    }
+                    
+                    let response = try await session.translate(trimmed)
+                    return TranslationResult(text: response.targetText, isCloudFallback: false)
+                } catch {
+                    if offlineOnly {
+                        throw TranslationEngineError.notInstalled(source: s, target: t)
+                    }
+                    // Fall through to cloud translation
                 }
-                
-                let response = try await session.translate(trimmed)
-                return TranslationResult(text: response.targetText, isCloudFallback: false)
-            } catch {
-                // Fall through to cloud translation
+            } else if offlineOnly {
+                if availabilityStatus == "unsupported" {
+                    throw TranslationEngineError.unsupportedLanguagePairing(source: s, target: t)
+                }
+                throw TranslationEngineError.notInstalled(source: s, target: t)
             }
         }
         #endif
+        
+        if offlineOnly {
+            let status = await modelAvailabilityStatus(from: s, to: t)
+            if status == "unsupported" {
+                throw TranslationEngineError.unsupportedLanguagePairing(source: s, target: t)
+            }
+            throw TranslationEngineError.notInstalled(source: s, target: t)
+        }
         
         // 2. Cloud Fallback when offline model is not installed
         do {

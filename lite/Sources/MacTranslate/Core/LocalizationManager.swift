@@ -96,6 +96,16 @@ public final class LocalizationManager: @unchecked Sendable {
             "hud.close_tooltip": "Close",
             "hud.coffee_tooltip": "Give me coffee (TRC20): TByNXKW2VpECVUpTZFUbyo8YGgYsbC1HJV",
             "hud.toast_coffee_copied": "☕️ TRC20 address copied! Thank you!",
+            "hud.tone_original": "⚡ Original",
+            "hud.tone_business_pro": "💼 Business [PRO]",
+            "hud.tone_casual_pro": "💬 Casual [PRO]",
+            "hud.tone_grammar_pro": "✍️ Grammar [PRO]",
+            "hud.tone_simplify_pro": "✂️ Simplify [PRO]",
+            "hud.ocr_tooltip_pro": "Screen OCR (⌥S) [PRO]",
+            "hud.history_tooltip_pro": "Vocabulary & Anki [PRO]",
+            "hud.toast_pro_tones": "⭐️ AI Tone styles are available in MacTranslate Pro ($12/yr)",
+            "hud.toast_pro_ocr": "⭐️ Screen OCR is available in MacTranslate Pro ($12/yr)",
+            "hud.toast_pro_history": "⭐️ Vocabulary & Anki are available in MacTranslate Pro ($12/yr)",
             
             // Menu Bar
             "menu.header": "MacTranslate ⚡ Apple Neural Engine",
@@ -197,6 +207,16 @@ public final class LocalizationManager: @unchecked Sendable {
             "hud.close_tooltip": "Закрити",
             "hud.coffee_tooltip": "Пригостити кавою (TRC20): TByNXKW2VpECVUpTZFUbyo8YGgYsbC1HJV",
             "hud.toast_coffee_copied": "☕️ TRC20 адресу скопійовано! Дякую!",
+            "hud.tone_original": "⚡ Оригінал",
+            "hud.tone_business_pro": "💼 Діловий [PRO]",
+            "hud.tone_casual_pro": "💬 Розмовний [PRO]",
+            "hud.tone_grammar_pro": "✍️ Граматика [PRO]",
+            "hud.tone_simplify_pro": "✂️ Спростити [PRO]",
+            "hud.ocr_tooltip_pro": "Знімок екрана (OCR) [PRO]",
+            "hud.history_tooltip_pro": "Словник та Anki [PRO]",
+            "hud.toast_pro_tones": "⭐️ ШІ-стилі доступні в MacTranslate Pro ($12/рік)",
+            "hud.toast_pro_ocr": "⭐️ Знімок екрана (OCR) доступний у Pro ($12/рік)",
+            "hud.toast_pro_history": "⭐️ Словник та Anki доступні у Pro ($12/рік)",
             
             // Menu Bar
             "menu.header": "MacTranslate ⚡ Apple Neural Engine",

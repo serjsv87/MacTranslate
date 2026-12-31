@@ -1,6 +1,6 @@
 # Privacy & macOS Permissions Guide
 
-**MacTranslate** is designed with a strict **local-first, privacy-by-design** philosophy. It requires **no network connectivity** to function, collects **zero analytics or telemetry**, and does not write your clipboard content or translated text to disk or cloud servers.
+**MacTranslate** is designed with an **offline-first, privacy-by-design** philosophy. Translations run locally on Apple Neural Engine when macOS offline language packs are installed, and the app collects **zero analytics or telemetry**.
 
 This document transparently explains the permissions MacTranslate requests, why they are required, how they are used, and how your privacy is protected.
 
@@ -22,7 +22,7 @@ To provide a seamless workflow comparable to tools like DeepL, Alfred, or Raycas
 ### What MacTranslate NEVER does:
 - ❌ **No Keylogging**: MacTranslate does not log or record any keystrokes. The event tap strictly monitors for the `C` key code (8) combined with the Command modifier within a small double-tap timing window (default 650 ms). All other key events pass through completely untouched and unrecorded.
 - ❌ **No Background Audio or Screen Capture**: MacTranslate has zero screen recording (`ScreenCaptureKit`), camera, or microphone permissions.
-- ❌ **No Network Access**: The app runs offline on the Apple Neural Engine (`Translation.framework` on Apple Silicon). No text is ever uploaded to external APIs.
+- ✅ **Offline-First & Transparent Network Calls**: Translations run locally on Apple Neural Engine when offline packs are installed. Network requests occur only in two transparent cases: (1) automatic cloud fallback (`MyMemory`) if a language pack isn't installed yet (clearly shown as `☁️ Cloud Translation (online)` in the HUD), and (2) checking GitHub Releases for app updates (at most once every 24 hours or on manual click).
 
 ---
 

@@ -12,9 +12,12 @@ APP_NAME="MacTranslate"
 APP_BUNDLE="${APP_NAME}.app"
 DMG_NAME="${APP_NAME}.dmg"
 
-APP_VERSION="$(git describe --tags --always 2>/dev/null | sed 's/^v//' || echo "1.0.3")"
-if [ -z "$APP_VERSION" ]; then
-    APP_VERSION="1.0.3"
+if [ -z "${APP_VERSION:-}" ]; then
+    APP_VERSION="$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || true)"
+fi
+APP_VERSION="${APP_VERSION#v}"
+if [ -z "$APP_VERSION" ] || ! [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+    APP_VERSION="1.0.6"
 fi
 
 echo "Building version: ${APP_VERSION}"

@@ -9,6 +9,9 @@
 */*.zip
 pro/
 pro
+agensi/
+marketplace/
+dist/
 Packages/
 xcuserdata/
 DerivedData/
