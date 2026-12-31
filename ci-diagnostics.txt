@@ -1,0 +1,32 @@
+=============================================
+   Building MacTranslate macOS Application   
+=============================================
+Building version: 1.0.6
+1. Compiling Release Binary...
+Building for production...
+[0/4] Write sources
+[1/4] Write swift-version-4657CCE4B953477C.txt
+[3/5] Compiling MacTranslate CLIBatchI18n.swift
+/Users/runner/work/MacTranslate/MacTranslate/lite/Sources/MacTranslate/Services/UpdateChecker.swift:193:52: error: call to main actor-isolated static method 'parseReleaseJSON' in a synchronous nonisolated context
+115 |     }
+116 |     
+117 |     private static func parseReleaseJSON(_ json: [String: Any]) -> GitHubReleaseInfo? {
+    |                         `- note: calls to static method 'parseReleaseJSON' from outside of its actor context are implicitly asynchronous
+118 |         guard let tagName = json["tag_name"] as? String,
+119 |               let htmlUrl = json["html_url"] as? String else {
+    :
+191 |                let items = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
+192 |                 let nonDrafts = items.filter { ($0["draft"] as? Bool) != true }
+193 |                 if let best = nonDrafts.compactMap(parseReleaseJSON).first {
+    |                                                    `- error: call to main actor-isolated static method 'parseReleaseJSON' in a synchronous nonisolated context
+194 |                     return .success(best)
+195 |                 }
+
+/Users/runner/work/MacTranslate/MacTranslate/lite/Sources/MacTranslate/Services/UpdateChecker.swift:193:31: error: call can throw, but it is not marked with 'try' and the error is not handled
+191 |                let items = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
+192 |                 let nonDrafts = items.filter { ($0["draft"] as? Bool) != true }
+193 |                 if let best = nonDrafts.compactMap(parseReleaseJSON).first {
+    |                               |                    `- note: call is to 'rethrows' function, but argument function can throw
+    |                               `- error: call can throw, but it is not marked with 'try' and the error is not handled
+194 |                     return .success(best)
+195 |                 }
