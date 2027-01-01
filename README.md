@@ -90,7 +90,7 @@ MacTranslate is offered in two tiers: **Lite** (100% Free & Open-Source, zero se
 
 ## 🚀 Pro Features Overview
 
-* **🎭 Live AI Tone Switcher (Zero-Setup + Optional LLM)**: Transform translations between **Original**, **Business**, **Casual**, **Grammar**, and **Simplify**. Works 100% offline out of the box with built-in rules (no setup required), and optionally connects to local **Ollama** or any **OpenAI-compatible BYOK API** with automatic fallback to built-in rules.
+* **🎭 Live AI Tone Switcher (Zero-Setup + Optional LLM)**: Transform translations between **Original**, **Business**, **Casual**, **Grammar**, and **Simplify**. Works 100% offline out of the box with built-in rules (no setup required), and optionally connects to local **Ollama**, **OpenAI-compatible**, **Anthropic Claude**, or **Google Gemini** APIs with an editable System Context prompt and automatic fallback to built-in rules.
 * **🎯 Contextual App Profiles**: Assign dedicated default target languages to individual apps (e.g., Xcode/Terminal ➔ English, Telegram ➔ Ukrainian) with smart fallback if text is already in that language.
 * **📇 Vocabulary Bank & Anki CSV Export (`⌘H`)**: Save translated words to your personal study bank with one tap and export formatted `.csv` flashcards for **Anki**.
 
@@ -118,24 +118,23 @@ MacTranslate is offered in two tiers: **Lite** (100% Free & Open-Source, zero se
 ### Option 1: Homebrew (Recommended)
 ```bash
 brew install --cask serjsv87/mactranslate/mactranslate
+xattr -cr /Applications/MacTranslate.app
+open -a MacTranslate
 ```
-Or add the tap first:
-```bash
-brew tap serjsv87/mactranslate
-brew install --cask mactranslate
-```
+*(Community builds are currently ad-hoc signed without paid Apple Developer ID notarization, so `xattr -cr` removes the macOS Gatekeeper quarantine flag on first launch. Alternatively, open **System Settings → Privacy & Security → Open Anyway**.)*
+
+The Homebrew Cask also links the `mactranslate` CLI command into your `PATH` (`mactranslate --help`).
 
 ### Option 2: Pre-built Disk Image (DMG)
 1. Download [`MacTranslate.dmg`](https://github.com/serjsv87/MacTranslate/releases/latest).
 2. Open `MacTranslate.dmg` and drag `MacTranslate.app` into your `/Applications` folder.
-3. Launch **MacTranslate** from Spotlight or Applications.
-4. Works immediately in **Zero-Permission Mode** (`⌘C+C`, `⌥Space`, Screen OCR `⌥S`, and Right-Click → Services → Translate). Grant **System & App Protection Override** (formerly Accessibility) only if you want Auto-Paste or the hover icon.
+3. On first launch, run `xattr -cr /Applications/MacTranslate.app` (or allow in **System Settings → Privacy & Security → Open Anyway**) and launch **MacTranslate**.
 
 ---
 
 ## 🛡️ Security & Permissions
 
-MacTranslate requires macOS **Accessibility** permission strictly to detect global double-taps (`⌘C + C`) and insert translated text back into your active window.
+MacTranslate works out of the box in **Zero-Permission Mode** — `⌘C+C`, `⌥Space`, Screen OCR (`⌥S`), Silent OCR (`⌥⇧S`), offline Apple Dictionary, and **Right-Click → Services → Translate with MacTranslate** all work **without** System & App Protection Override (formerly Accessibility). Grant Override only if you want Auto-Paste back into apps or the optional hover lookup icon (on macOS 27.3+, you can select **Choose Apps** to allow only specific apps).
 
 * **Offline-First Architecture**: Translations run locally on Apple Neural Engine whenever the macOS offline language pack is installed. If a pack is missing, MacTranslate transparently falls back to online translation (`☁️ Cloud Translation (online)` in the HUD with a 1-click download button).
 * **Transparent Update Checks**: Checks GitHub Releases at most once every 24 hours (or on manual click) to notify you of new versions.

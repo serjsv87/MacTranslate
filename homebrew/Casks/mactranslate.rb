@@ -12,9 +12,10 @@ cask "mactranslate" do
     strategy :github_latest
   end
 
-  depends_on macos: ">= :sequoia"
+  depends_on macos: :sequoia
 
   app "MacTranslate.app"
+  binary "#{appdir}/MacTranslate.app/Contents/MacOS/MacTranslate", target: "mactranslate"
 
   zap trash: [
     "~/Library/Preferences/com.mactranslate.app.plist",
