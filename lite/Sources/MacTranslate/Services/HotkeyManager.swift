@@ -18,6 +18,8 @@ public enum HotkeyTriggerType: String, Sendable, Equatable {
     case doubleCommandC
     case doubleControlC
     case alternate
+    case screenOCR
+    case silentOCR
 }
 
 /// Abstract key event data model used for pure-logic gesture detection.
@@ -26,6 +28,7 @@ public struct KeyEvent: Sendable, Equatable {
     public let isCommand: Bool
     public let isControl: Bool
     public let isAlternate: Bool
+    public let isShift: Bool
     public let timestamp: TimeInterval
     
     public init(
@@ -33,12 +36,14 @@ public struct KeyEvent: Sendable, Equatable {
         isCommand: Bool = false,
         isControl: Bool = false,
         isAlternate: Bool = false,
+        isShift: Bool = false,
         timestamp: TimeInterval
     ) {
         self.keyCode = keyCode
         self.isCommand = isCommand
         self.isControl = isControl
         self.isAlternate = isAlternate
+        self.isShift = isShift
         self.timestamp = timestamp
     }
 }
@@ -81,6 +86,12 @@ public final class DoubleTapDetector: @unchecked Sendable {
             if event.keyCode == 49 || event.keyCode == 17 {
                 return .alternate
             }
+        }
+        
+        // Option+Shift+S -> Silent OCR (copy to clipboard without HUD)
+        // Option+S (keyCode 1 is 'S') -> Screen OCR Translation
+        if event.isAlternate && !event.isCommand && !event.isControl && event.keyCode == 1 {
+            return event.isShift ? .silentOCR : .screenOCR
         }
         
         // Key code 8 is ANSI 'C'
@@ -133,6 +144,8 @@ public final class HotkeyManager: @unchecked Sendable {
     private var localMonitor: Any?
     private var clipboardTimer: Timer?
     private var carbonEventHandler: EventHandlerRef?
+    private var ocrHotKeyRef: EventHotKeyRef?
+    private var silentOCRHotKeyRef: EventHotKeyRef?
     private var alternateHotKeyRef: EventHotKeyRef?
     private var lastPasteboardCount: Int = 0
     private var lastPasteboardTimestamp: TimeInterval = 0
@@ -155,11 +168,7 @@ public final class HotkeyManager: @unchecked Sendable {
     
     public func setMode(_ mode: HotkeyMode) {
         self.mode = mode
-        if mode == .alternate {
-            installCarbonHotKeys()
-        } else {
-            uninstallCarbonHotKeys()
-        }
+        installCarbonHotKeys()
     }
     
     public func setTimingWindow(_ seconds: TimeInterval) {
@@ -187,43 +196,59 @@ public final class HotkeyManager: @unchecked Sendable {
         
         stopInternal()
         
-        // Strategy 1: Low-level CGEventTap (.listenOnly)
-        let mask = (1 << CGEventType.keyDown.rawValue)
-        let selfPtr = Unmanaged.passUnretained(self).toOpaque()
-        
-        eventTap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .listenOnly,
-            eventsOfInterest: CGEventMask(mask),
-            callback: { proxy, type, event, refcon in
-                guard let refcon = refcon else {
-                    return Unmanaged.passUnretained(event)
+        // Strategy 1 & 2: Low-level CGEventTap & global NSEvent monitor.
+        // Only attach when Accessibility / System & App Protection Override is already granted,
+        // so MacTranslate NEVER triggers the scary macOS 27.3+ Override dialog on startup.
+        // Zero-permission mode works seamlessly via Carbon Hotkeys (⌥Space, ⌥S, ⌥⇧S) + Pasteboard ⌘C+C.
+        if AccessibilityHelper.isAccessibilityTrusted() {
+            let mask = (1 << CGEventType.keyDown.rawValue)
+            let selfPtr = Unmanaged.passUnretained(self).toOpaque()
+            
+            eventTap = CGEvent.tapCreate(
+                tap: .cgSessionEventTap,
+                place: .headInsertEventTap,
+                options: .listenOnly,
+                eventsOfInterest: CGEventMask(mask),
+                callback: { proxy, type, event, refcon in
+                    guard let refcon = refcon else {
+                        return Unmanaged.passUnretained(event)
+                    }
+                    let manager = Unmanaged<HotkeyManager>.fromOpaque(refcon).takeUnretainedValue()
+                    return manager.handleCGEvent(proxy: proxy, type: type, event: event)
+                },
+                userInfo: selfPtr
+            )
+            
+            if let eventTap = eventTap {
+                runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, eventTap, 0)
+                if let runLoopSource = runLoopSource {
+                    CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
                 }
-                let manager = Unmanaged<HotkeyManager>.fromOpaque(refcon).takeUnretainedValue()
-                return manager.handleCGEvent(proxy: proxy, type: type, event: event)
-            },
-            userInfo: selfPtr
-        )
-        
-        if let eventTap = eventTap {
-            runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, eventTap, 0)
-            if let runLoopSource = runLoopSource {
-                CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
+                CGEvent.tapEnable(tap: eventTap, enable: true)
             }
-            CGEvent.tapEnable(tap: eventTap, enable: true)
+            
+            installGlobalNSEventMonitor()
         }
         
-        // Strategy 2: NSEvent monitors (active in parallel for reliable event capture)
-        installNSEventMonitors()
+        // Local NSEvent monitor (zero permissions required)
+        installLocalNSEventMonitor()
         
-        // Strategy 3: Carbon Hotkeys (only if alternate mode is selected, to avoid intercepting ⌥Space from other apps like Gemini)
-        if mode == .alternate {
-            installCarbonHotKeys()
-        }
+        // Strategy 3: Carbon Hotkeys (zero-permission guaranteed global interception for ⌥S, ⌥⇧S, and ⌥Space)
+        installCarbonHotKeys()
         
         // Strategy 4: Pasteboard double-copy monitor (zero-permission guaranteed fallback for double ⌘C)
         startClipboardMonitor()
+    }
+    
+    /// Re-attaches CGEventTap if the user granted Accessibility / Override permission after launch.
+    public func refreshEventTapIfTrusted() {
+        guard AccessibilityHelper.isAccessibilityTrusted() else { return }
+        stateLock.lock()
+        let needsAttach = (eventTap == nil)
+        stateLock.unlock()
+        if needsAttach {
+            start()
+        }
     }
     
     public func stop() {
@@ -324,6 +349,7 @@ public final class HotkeyManager: @unchecked Sendable {
         let isCmd = flags.contains(.maskCommand)
         let isCtrl = flags.contains(.maskControl)
         let isAlt = flags.contains(.maskAlternate)
+        let isShift = flags.contains(.maskShift)
         let timestamp = ProcessInfo.processInfo.systemUptime
         
         let keyEvent = KeyEvent(
@@ -331,6 +357,7 @@ public final class HotkeyManager: @unchecked Sendable {
             isCommand: isCmd,
             isControl: isCtrl,
             isAlternate: isAlt,
+            isShift: isShift,
             timestamp: timestamp
         )
         
@@ -341,10 +368,13 @@ public final class HotkeyManager: @unchecked Sendable {
         return Unmanaged.passUnretained(event)
     }
     
-    private func installNSEventMonitors() {
+    private func installGlobalNSEventMonitor() {
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
             self?.handleNSEvent(event)
         }
+    }
+    
+    private func installLocalNSEventMonitor() {
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             self?.handleNSEvent(event)
             return event
@@ -357,6 +387,7 @@ public final class HotkeyManager: @unchecked Sendable {
         let isCmd = flags.contains(.command)
         let isCtrl = flags.contains(.control)
         let isAlt = flags.contains(.option)
+        let isShift = flags.contains(.shift)
         let timestamp = ProcessInfo.processInfo.systemUptime
         
         let keyEvent = KeyEvent(
@@ -364,6 +395,7 @@ public final class HotkeyManager: @unchecked Sendable {
             isCommand: isCmd,
             isControl: isCtrl,
             isAlternate: isAlt,
+            isShift: isShift,
             timestamp: timestamp
         )
         
@@ -397,8 +429,12 @@ public final class HotkeyManager: @unchecked Sendable {
                 )
                 guard status == noErr else { return noErr }
                 let manager = Unmanaged<HotkeyManager>.fromOpaque(userData).takeUnretainedValue()
-                if hkID.id == 1002 {
+                if hkID.id == 1001 {
+                    manager.dispatchTrigger(.screenOCR)
+                } else if hkID.id == 1002 {
                     manager.dispatchTrigger(.alternate)
+                } else if hkID.id == 1003 {
+                    manager.dispatchTrigger(.silentOCR)
                 }
                 return noErr
             },
@@ -408,6 +444,28 @@ public final class HotkeyManager: @unchecked Sendable {
             &carbonEventHandler
         )
         guard status == noErr else { return }
+        
+        // Register Option+S globally (kVK_ANSI_S = 1, optionKey = 0x0800)
+        let ocrID = EventHotKeyID(signature: OSType(0x4D545241), id: 1001) // "MTRA"
+        RegisterEventHotKey(
+            UInt32(kVK_ANSI_S),
+            UInt32(optionKey),
+            ocrID,
+            GetEventDispatcherTarget(),
+            0,
+            &ocrHotKeyRef
+        )
+        
+        // Register Option+Shift+S globally for Silent Screenshot OCR (copy to clipboard without HUD)
+        let silentOCRID = EventHotKeyID(signature: OSType(0x4D545241), id: 1003)
+        RegisterEventHotKey(
+            UInt32(kVK_ANSI_S),
+            UInt32(optionKey | shiftKey),
+            silentOCRID,
+            GetEventDispatcherTarget(),
+            0,
+            &silentOCRHotKeyRef
+        )
         
         // Register Option+Space globally only if alternate mode is explicitly configured
         if mode == .alternate {
@@ -424,6 +482,14 @@ public final class HotkeyManager: @unchecked Sendable {
     }
     
     private func uninstallCarbonHotKeys() {
+        if let ref = ocrHotKeyRef {
+            UnregisterEventHotKey(ref)
+            ocrHotKeyRef = nil
+        }
+        if let ref = silentOCRHotKeyRef {
+            UnregisterEventHotKey(ref)
+            silentOCRHotKeyRef = nil
+        }
         if let ref = alternateHotKeyRef {
             UnregisterEventHotKey(ref)
             alternateHotKeyRef = nil

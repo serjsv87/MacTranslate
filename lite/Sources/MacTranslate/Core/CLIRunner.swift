@@ -49,7 +49,7 @@ public enum CLIRunner {
     }
     
     private static func appVersion() -> String {
-        return Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.6"
+        return Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.7"
     }
     
     private static func architecture() -> String {

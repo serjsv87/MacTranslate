@@ -17,7 +17,7 @@ if [ -z "${APP_VERSION:-}" ]; then
 fi
 APP_VERSION="${APP_VERSION#v}"
 if [ -z "$APP_VERSION" ] || ! [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
-    APP_VERSION="1.0.6"
+    APP_VERSION="1.0.7"
 fi
 
 echo "Building version: ${APP_VERSION}"
@@ -81,6 +81,25 @@ cat << EOF > "${APP_BUNDLE}/Contents/Info.plist"
     <true/>
     <key>NSHumanReadableCopyright</key>
     <string>Copyright © 2026 MacTranslate. All rights reserved.</string>
+    <key>NSServices</key>
+    <array>
+        <dict>
+            <key>NSMenuItem</key>
+            <dict>
+                <key>default</key>
+                <string>Translate with MacTranslate</string>
+            </dict>
+            <key>NSMessage</key>
+            <string>translateSelectionService</string>
+            <key>NSPortName</key>
+            <string>MacTranslate</string>
+            <key>NSSendTypes</key>
+            <array>
+                <string>NSStringPboardType</string>
+                <string>public.utf8-plain-text</string>
+            </array>
+        </dict>
+    </array>
 </dict>
 </plist>
 EOF
@@ -89,7 +108,13 @@ echo "✓ ${APP_BUNDLE} created successfully!"
 
 echo "3.1. Signing and Cleaning App Bundle..."
 xattr -cr "${APP_BUNDLE}"
-codesign --force --deep --sign - "${APP_BUNDLE}"
+if [ -n "${DEVELOPER_ID:-}" ]; then
+    echo "Signing with Developer ID: ${DEVELOPER_ID}"
+    codesign --force --deep --options runtime --timestamp --sign "${DEVELOPER_ID}" "${APP_BUNDLE}"
+else
+    echo "DEVELOPER_ID not set — using ad-hoc signing for local build."
+    codesign --force --deep --sign - "${APP_BUNDLE}"
+fi
 
 echo "4. Packaging Application..."
 ZIP_NAME="${APP_NAME}.zip"
@@ -125,6 +150,18 @@ if [ $DMG_STATUS -ne 0 ] || [ ! -f "${DMG_NAME}" ]; then
 fi
 
 rm -rf "${DMG_STAGING}"
+
+if [ -n "${DEVELOPER_ID:-}" ]; then
+    codesign --force --timestamp --sign "${DEVELOPER_ID}" "${DMG_NAME}"
+    if [ -n "${NOTARY_PROFILE:-}" ]; then
+        echo "5. Submitting ${DMG_NAME} for Apple Notarization (profile: ${NOTARY_PROFILE})..."
+        xcrun notarytool submit "${DMG_NAME}" --keychain-profile "${NOTARY_PROFILE}" --wait
+        xcrun stapler staple "${DMG_NAME}"
+        echo "✓ Notarized and stapled ${DMG_NAME}"
+    else
+        echo "Note: Set NOTARY_PROFILE to automatically notarize and staple ${DMG_NAME}."
+    fi
+fi
 
 echo "============================================="
 echo "  SUCCESS! MacTranslate Application Ready!"

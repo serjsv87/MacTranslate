@@ -7,6 +7,7 @@ public protocol HUDContentViewDelegate: AnyObject, Sendable {
     func hudContentViewDidRequestCopy(_ view: HUDContentView, text: String)
     func hudContentViewDidRequestReplace(_ view: HUDContentView, text: String)
     func hudContentViewDidRequestSpeak(_ view: HUDContentView, text: String, languageCode: String)
+    func hudContentViewDidRequestOCR(_ view: HUDContentView)
     func hudContentViewDidRequestOpenSettings(_ view: HUDContentView)
     func hudContentViewDidChangeSourceLanguage(_ view: HUDContentView, newLanguage: String?)
     func hudContentViewDidChangeTargetLanguage(_ view: HUDContentView, newLanguage: String)
@@ -134,6 +135,8 @@ public final class HUDContentView: NSView {
     private var targetScrollView: NSScrollView!
     private var targetTextView: NSTextView!
     private let targetCopyButton = NSButton()
+    private let dictionaryLabel = NSTextField(wrappingLabelWithString: "")
+    private var dictionaryCollapsedConstraint: NSLayoutConstraint?
     
     private let copyButton = NSButton()
     private let replaceButton = NSButton()
@@ -211,7 +214,7 @@ public final class HUDContentView: NSView {
         sourceCopyButton.toolTip = L10n("hud.copy_source_tooltip")
         targetCopyButton.toolTip = L10n("hud.copy_target_tooltip")
         speakButton.toolTip = L10n("hud.speak_tooltip")
-        ocrButton.toolTip = L10n("hud.ocr_tooltip_pro")
+        ocrButton.toolTip = L10n("hud.ocr_tooltip")
         historyButton.toolTip = L10n("hud.history_tooltip_pro")
         coffeeButton.toolTip = L10n("hud.coffee_tooltip")
         settingsButton.toolTip = "\(L10n("hud.settings_tooltip")) (v\(UpdateChecker.currentVersion))"
@@ -531,7 +534,7 @@ public final class HUDContentView: NSView {
         
         ocrButton.translatesAutoresizingMaskIntoConstraints = false
         ocrButton.title = "📷"
-        ocrButton.toolTip = L10n("hud.ocr_tooltip_pro")
+        ocrButton.toolTip = L10n("hud.ocr_tooltip")
         ocrButton.bezelStyle = .rounded
         ocrButton.target = self
         ocrButton.action = #selector(ocrClicked)
@@ -566,8 +569,25 @@ public final class HUDContentView: NSView {
         toastLabel.isHidden = true
         addSubview(toastLabel)
         
+        dictionaryLabel.translatesAutoresizingMaskIntoConstraints = false
+        dictionaryLabel.font = NSFont.systemFont(ofSize: 11, weight: .regular)
+        dictionaryLabel.textColor = NSColor.secondaryLabelColor
+        dictionaryLabel.maximumNumberOfLines = 3
+        dictionaryLabel.lineBreakMode = .byTruncatingTail
+        dictionaryLabel.isSelectable = true
+        dictionaryLabel.isHidden = true
+        addSubview(dictionaryLabel)
+        
+        let collapsedConstraint = dictionaryLabel.heightAnchor.constraint(equalToConstant: 0)
+        collapsedConstraint.isActive = true
+        dictionaryCollapsedConstraint = collapsedConstraint
+        
         NSLayoutConstraint.activate([
-            targetCardView.bottomAnchor.constraint(equalTo: copyButton.topAnchor, constant: -10),
+            targetCardView.bottomAnchor.constraint(equalTo: dictionaryLabel.topAnchor, constant: -4),
+            
+            dictionaryLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
+            dictionaryLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            dictionaryLabel.bottomAnchor.constraint(equalTo: copyButton.topAnchor, constant: -8),
             
             copyButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
             copyButton.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12),
@@ -615,7 +635,7 @@ public final class HUDContentView: NSView {
     }
     
     @objc private func ocrClicked() {
-        showToast(L10n("hud.toast_pro_ocr"))
+        delegate?.hudContentViewDidRequestOCR(self)
     }
     
     @objc private func historyClicked() {
@@ -655,6 +675,7 @@ public final class HUDContentView: NSView {
         selectedTargetLanguage: String,
         statusMessage: String? = nil,
         isCloudFallback: Bool = false,
+        dictionaryDefinition: String? = nil,
         updateSource: Bool = true
     ) {
         isUpdatingUI = true
@@ -677,6 +698,16 @@ public final class HUDContentView: NSView {
             .font: NSFont.systemFont(ofSize: 15, weight: .medium)
         ]
         targetTextView.textStorage?.setAttributedString(NSAttributedString(string: targetText, attributes: tgtAttrs))
+        
+        if let def = dictionaryDefinition, !def.isEmpty {
+            dictionaryLabel.stringValue = L10n("hud.dictionary_prefix") + def
+            dictionaryLabel.isHidden = false
+            dictionaryCollapsedConstraint?.isActive = false
+        } else {
+            dictionaryLabel.stringValue = ""
+            dictionaryLabel.isHidden = true
+            dictionaryCollapsedConstraint?.isActive = true
+        }
         
         if let msg = statusMessage {
             statusLabel.stringValue = msg

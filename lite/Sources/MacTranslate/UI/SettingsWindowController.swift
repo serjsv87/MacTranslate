@@ -22,6 +22,8 @@ public final class SettingsWindowController: NSWindowController, NSWindowDelegat
     private let autoCopyCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let autoDismissCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let replaceSelectedCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let showSelectionIconCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let showAppleDictionaryCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     
     // Permissions Section Elements
     private let axHeader = NSTextField(labelWithString: "")
@@ -179,6 +181,14 @@ public final class SettingsWindowController: NSWindowController, NSWindowDelegat
         replaceSelectedCheckbox.action = #selector(preferenceChanged)
         container.addArrangedSubview(replaceSelectedCheckbox)
         
+        showSelectionIconCheckbox.target = self
+        showSelectionIconCheckbox.action = #selector(preferenceChanged)
+        container.addArrangedSubview(showSelectionIconCheckbox)
+        
+        showAppleDictionaryCheckbox.target = self
+        showAppleDictionaryCheckbox.action = #selector(preferenceChanged)
+        container.addArrangedSubview(showAppleDictionaryCheckbox)
+        
         // --- SECTION 4: PERMISSIONS ---
         container.addArrangedSubview(makeSeparator())
         container.addArrangedSubview(axHeader)
@@ -287,6 +297,8 @@ public final class SettingsWindowController: NSWindowController, NSWindowDelegat
         autoCopyCheckbox.title = L10n("settings.dismiss_on_copy")
         autoDismissCheckbox.title = L10n("settings.dismiss_outside")
         replaceSelectedCheckbox.title = L10n("settings.replace_directly")
+        showSelectionIconCheckbox.title = L10n("settings.show_selection_icon")
+        showAppleDictionaryCheckbox.title = L10n("settings.show_apple_dictionary")
         
         styleHeader(axHeader, text: L10n("settings.permissions_title"))
         axLabel.stringValue = L10n("settings.permissions_ax_title")
@@ -375,6 +387,8 @@ public final class SettingsWindowController: NSWindowController, NSWindowDelegat
         autoCopyCheckbox.state = prefs.autoCopyOnEnter ? .on : .off
         autoDismissCheckbox.state = prefs.autoDismissOnBlur ? .on : .off
         replaceSelectedCheckbox.state = prefs.replaceSelectionDirectly ? .on : .off
+        showSelectionIconCheckbox.state = prefs.showSelectionIcon ? .on : .off
+        showAppleDictionaryCheckbox.state = prefs.showAppleDictionary ? .on : .off
         
         updateAXStatus()
     }
@@ -501,9 +515,10 @@ public final class SettingsWindowController: NSWindowController, NSWindowDelegat
         if isTrusted {
             axStatusLabel.stringValue = L10n("settings.permissions_granted")
             axStatusLabel.textColor = .systemGreen
+            HotkeyManager.shared.refreshEventTapIfTrusted()
         } else {
             axStatusLabel.stringValue = L10n("settings.permissions_missing")
-            axStatusLabel.textColor = .systemOrange
+            axStatusLabel.textColor = .secondaryLabelColor
         }
     }
     
@@ -527,6 +542,9 @@ public final class SettingsWindowController: NSWindowController, NSWindowDelegat
         prefs.autoCopyOnEnter = (autoCopyCheckbox.state == .on)
         prefs.autoDismissOnBlur = (autoDismissCheckbox.state == .on)
         prefs.replaceSelectionDirectly = (replaceSelectedCheckbox.state == .on)
+        prefs.showSelectionIcon = (showSelectionIconCheckbox.state == .on)
+        prefs.showAppleDictionary = (showAppleDictionaryCheckbox.state == .on)
+        SelectionPopupManager.shared.syncWithPreferences()
     }
     
     @objc private func hotkeyModeChanged(_ sender: NSButton) {

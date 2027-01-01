@@ -21,12 +21,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HUDContentViewDelegate
         // Run as background agent without Dock icon
         NSApp.setActivationPolicy(.accessory)
         
+        // Register zero-permission macOS Service (Right-click -> Services -> Translate with MacTranslate)
+        NSApp.servicesProvider = self
+        NSUpdateDynamicServices()
+        
         setupComponents()
         setupHotkeys()
+        setupSelectionPopup()
         
         // Check for updates on startup (at most once every 24h, or on explicit request)
         UpdateChecker.shared.checkForUpdates()
         setupAppFocusTracking()
+    }
+    
+    /// Zero-permission macOS Service handler invoked from Right-Click -> Services -> Translate with MacTranslate.
+    @objc func translateSelectionService(
+        _ pboard: NSPasteboard,
+        userData: String?,
+        error: AutoreleasingUnsafeMutablePointer<NSString>
+    ) {
+        guard let text = pboard.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !text.isEmpty else {
+            return
+        }
+        if let currentFront = NSWorkspace.shared.frontmostApplication,
+           currentFront != NSRunningApplication.current {
+            previousActiveApp = currentFront
+        }
+        startTranslation(for: text)
     }
     
     private func setupAppFocusTracking() {
@@ -74,12 +96,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HUDContentViewDelegate
         hotkeyManager.start()
     }
     
+    private func setupSelectionPopup() {
+        SelectionPopupManager.shared.onTranslateRequested = { [weak self] text in
+            if let currentFront = NSWorkspace.shared.frontmostApplication,
+               currentFront != NSRunningApplication.current {
+                self?.previousActiveApp = currentFront
+            }
+            self?.startTranslation(for: text)
+        }
+        SelectionPopupManager.shared.syncWithPreferences()
+    }
+    
     // MARK: - Translation Trigger Workflow
     
     private func handleHotkeyTrigger(_ trigger: HotkeyTriggerType) {
+        SelectionPopupManager.shared.dismiss()
         if let currentFront = NSWorkspace.shared.frontmostApplication,
            currentFront != NSRunningApplication.current {
             previousActiveApp = currentFront
+        }
+        if trigger == .screenOCR {
+            floatingHUDPanel.dismiss()
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                if let text = await ScreenOCRService.shared.captureAndRecognizeText() {
+                    self?.startTranslation(for: text)
+                }
+            }
+            return
+        }
+        if trigger == .silentOCR {
+            runSilentOCR()
+            return
         }
         let pasteboard = NSPasteboard.general
         let initialChangeCount = pasteboard.changeCount
@@ -115,6 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HUDContentViewDelegate
     }
     
     private func simulateCommandC() {
+        guard AccessibilityHelper.isAccessibilityTrusted() else { return }
         let src = CGEventSource(stateID: .combinedSessionState)
         let keyDown = CGEvent(keyboardEventSource: src, virtualKey: 8, keyDown: true)
         keyDown?.flags = .maskCommand
@@ -199,6 +248,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HUDContentViewDelegate
                 
                 guard !Task.isCancelled else { return }
                 
+                let dictDef: String? = PreferencesManager.shared.showAppleDictionary
+                    ? DictionaryService.shared.lookup(trimmed)
+                    : nil
+                
                 floatingHUDPanel.hudContentView.update(
                     sourceText: sourceText,
                     targetText: result.text,
@@ -206,6 +259,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HUDContentViewDelegate
                     selectedSourceLanguage: currentSelectedSource,
                     selectedTargetLanguage: targetLang,
                     isCloudFallback: result.isCloudFallback,
+                    dictionaryDefinition: dictDef,
                     updateSource: updateSource
                 )
                 floatingHUDPanel.hudContentView.setTranslatingState(isLoading: false)
@@ -276,6 +330,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HUDContentViewDelegate
         speechSynthesizer?.speak(utterance)
     }
     
+    func hudContentViewDidRequestOCR(_ view: HUDContentView) {
+        floatingHUDPanel.dismiss()
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            if let recognized = await ScreenOCRService.shared.captureAndRecognizeText() {
+                self?.startTranslation(for: recognized)
+            }
+        }
+    }
+    
     func hudContentViewDidRequestOpenSettings(_ view: HUDContentView) {
         SettingsWindowController.shared.showWindow(nil)
         NSApp.activate()
@@ -342,6 +406,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HUDContentViewDelegate
             startTranslation(for: text)
         } else {
             showEmptyHUD()
+        }
+    }
+    
+    func statusBarControllerDidRequestOCR(_ controller: StatusBarController) {
+        floatingHUDPanel.dismiss()
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            if let recognized = await ScreenOCRService.shared.captureAndRecognizeText() {
+                self?.startTranslation(for: recognized)
+            }
+        }
+    }
+    
+    func statusBarControllerDidRequestSilentOCR(_ controller: StatusBarController) {
+        runSilentOCR()
+    }
+    
+    private func runSilentOCR() {
+        floatingHUDPanel.dismiss()
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            if let _ = await ScreenOCRService.shared.captureSilentOCRToClipboard() {
+                self?.statusBarController.flashFeedback("✓ OCR")
+            }
         }
     }
     

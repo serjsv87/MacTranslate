@@ -68,32 +68,31 @@ Most modern translation tools force you to trade away your privacy, pay monthly 
 
 ---
 
-## ⭐️ MacTranslate Lite vs Pro (soon)
+## ⭐️ MacTranslate Lite vs Pro
 
-MacTranslate is offered in two tiers: **Lite** (100% Free & Open-Source) and **Pro** (Enhanced Power Tools for Professionals & Language Learners at $12/year — **soon**).
+MacTranslate is offered in two tiers: **Lite** (100% Free & Open-Source, zero setup) and **Pro** (Power Tools for Professionals, Developers & Language Learners).
 
-| Feature | 🆓 MacTranslate Lite (Free) | ⭐️ MacTranslate Pro ($12/yr) *(soon)* |
+| Feature | 🆓 MacTranslate Lite (Free) | ⭐️ MacTranslate Pro |
 | :--- | :---: | :---: |
-| **Unlimited Offline Translations** | ✅ Included (Apple Neural Engine) | ✅ Included (Apple Neural Engine) |
-| **Global Double-Tap Hotkey (`⌘C + C`)** | ✅ Included | ✅ Included |
-| **Instant In-Place Paste (`⌘V` / Replace)** | ✅ Included | ✅ Included |
-| **Smart Routing Rules (RU➔EN, EN➔UA, UA➔EN)** | ✅ Included | ✅ Included |
-| **TTS Pronunciation & Audio Synthesis** | ✅ Included | ✅ Included |
-| **Bilingual UI (English & Ukrainian)** | ✅ Included | ✅ Included |
-| **Zero Character Limits & Zero Telemetry** | ✅ 100% Free Forever | ✅ Included |
-| **📸 Screen OCR Area Translation (`⌥S`)** | ❌ (Upgrade to Pro — soon) | ✅ **Apple Vision on-device OCR** |
-| **🎭 Live AI Tone Switcher (Business/Casual/Tech)** | ❌ (Upgrade to Pro — soon) | ✅ **Dynamic style transformation** |
-| **🎯 Contextual App Profiles (Per-app rules)** | ❌ (Upgrade to Pro — soon) | ✅ **Auto-adapts to active app** |
-| **📚 Vocabulary History & Anki Flashcard Export** | ❌ (Upgrade to Pro — soon) | ✅ **1-Click CSV Spaced Repetition** |
+| **Unlimited Offline Translations (Apple Neural Engine)** | ✅ Included | ✅ Included |
+| **Global Hotkeys (`⌘C + C`, `⌃C + C`, `⌥Space`)** | ✅ Included | ✅ Included |
+| **Instant In-Place Paste (`Enter` / `⌘V`)** | ✅ Included | ✅ Included |
+| **Safari Native Selection + Opt-in Hover Icon (`文`)** | ✅ Included | ✅ Included |
+| **📖 Offline Apple Dictionary for Single Words** | ✅ Included | ✅ Included |
+| **📸 Screen OCR (`⌥S`) & Silent OCR (`⌥⇧S`)** | ✅ Included (Apple Vision) | ✅ Included (Apple Vision) |
+| **Smart Routing Rules & TTS Pronunciation** | ✅ Included | ✅ Included |
+| **Bilingual UI (English & Ukrainian) + Homebrew Cask** | ✅ Included | ✅ Included |
+| **🎭 Live AI Tone Switcher (Built-in + Optional Ollama/BYOK LLM)** | ❌ | ✅ **Zero-setup offline rules + optional LLM** |
+| **🎯 Contextual App Profiles (Per-app target rules)** | ❌ | ✅ **Auto-adapts to active app** |
+| **📚 Vocabulary History & Anki CSV Export (`⌘H`)** | ❌ | ✅ **1-Click CSV Spaced Repetition** |
 
 ---
 
-## 🚀 Pro Features Overview (soon)
+## 🚀 Pro Features Overview
 
-* **📸 Screen OCR Translation (`⌥S`)**: Capture text inside YouTube subtitles, video games, protected PDFs, images, or web diagrams and translate them instantly with on-device Apple Vision.
-* **🎭 Live AI Tone Switcher**: Transform translations on the fly between **Standard**, **Formal / Business** (corporate emails), **Casual / Friendly** (chats), and **Concise / Technical** (documentation).
-* **🎯 Contextual App Profiles**: Assign specific default language pairs to individual apps (e.g. Xcode -> technical English, Telegram -> casual Ukrainian).
-* **📇 Vocabulary Bank & Anki CSV Export**: Save translated words to your personal study bank with one tap. Export formatted `.csv` flashcards for **Anki** (Spaced Repetition System) to master new vocabulary effortlessly.
+* **🎭 Live AI Tone Switcher (Zero-Setup + Optional LLM)**: Transform translations between **Original**, **Business**, **Casual**, **Grammar**, and **Simplify**. Works 100% offline out of the box with built-in rules (no setup required), and optionally connects to local **Ollama** or any **OpenAI-compatible BYOK API** with automatic fallback to built-in rules.
+* **🎯 Contextual App Profiles**: Assign dedicated default target languages to individual apps (e.g., Xcode/Terminal ➔ English, Telegram ➔ Ukrainian) with smart fallback if text is already in that language.
+* **📇 Vocabulary Bank & Anki CSV Export (`⌘H`)**: Save translated words to your personal study bank with one tap and export formatted `.csv` flashcards for **Anki**.
 
 ---
 
@@ -107,19 +106,30 @@ MacTranslate is offered in two tiers: **Lite** (100% Free & Open-Source) and **P
 | **`⌘C`** | Copy selected text (or full translation if nothing is selected) |
 | **`Esc`** | Dismiss floating HUD |
 | **`⌥Space`** | Alternate global trigger shortcut (when selected in Settings) |
-| **`⌥S`** *(Pro — soon)* | **Screen OCR**: Drag crosshair over any screen area to translate |
-| **`⌘H`** *(Pro — soon)* | Open Vocabulary History and Anki Export window |
+| **`⌥S`** | **Screen OCR Translation**: Drag crosshair over any screen area to translate |
+| **`⌥⇧S`** | **Silent Screenshot OCR**: Recognize text from any screen region directly to clipboard |
+| **`⌘H`** *(Pro)* | Open Vocabulary History and Anki Export window |
 | **`⌘,`** | Open Preferences / Settings window |
 
 ---
 
 ## 🚀 Installation
 
-### Option 1: Pre-built Disk Image (DMG)
+### Option 1: Homebrew (Recommended)
+```bash
+brew install --cask serjsv87/mactranslate/mactranslate
+```
+Or add the tap first:
+```bash
+brew tap serjsv87/mactranslate
+brew install --cask mactranslate
+```
+
+### Option 2: Pre-built Disk Image (DMG)
 1. Download [`MacTranslate.dmg`](https://github.com/serjsv87/MacTranslate/releases/latest).
 2. Open `MacTranslate.dmg` and drag `MacTranslate.app` into your `/Applications` folder.
 3. Launch **MacTranslate** from Spotlight or Applications.
-4. When prompted, grant **Accessibility** permissions (needed for `⌘C + C` shortcut detection and `⌘V` text replacement).
+4. Works immediately in **Zero-Permission Mode** (`⌘C+C`, `⌥Space`, Screen OCR `⌥S`, and Right-Click → Services → Translate). Grant **System & App Protection Override** (formerly Accessibility) only if you want Auto-Paste or the hover icon.
 
 ---
 

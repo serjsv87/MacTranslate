@@ -25,9 +25,9 @@ public final class ClipboardService: @unchecked Sendable {
     
     /// Conforms to PROJECT.md: func getSelectedText() -> String?
     public func getSelectedText() -> String? {
-        // Method 1: AXUIElement inspection
-        if let axText = getSelectedTextViaAccessibility(), !axText.isEmpty {
-            return axText
+        // Method 1: Non-destructive AXUIElement / Safari AppleScript inspection
+        if let nonDestructive = getSelectedTextNonDestructively(), !nonDestructive.isEmpty {
+            return nonDestructive
         }
         
         // Method 2: Fallback to NSPasteboard.general
@@ -38,6 +38,17 @@ public final class ClipboardService: @unchecked Sendable {
             }
         }
         
+        return nil
+    }
+    
+    /// Extracts selected text without touching the clipboard (AXUIElement first, then Safari AppleScript).
+    public func getSelectedTextNonDestructively() -> String? {
+        if let axText = getSelectedTextViaAccessibility(), !axText.isEmpty {
+            return axText
+        }
+        if let safariText = getSelectedTextViaSafariAppleScript(), !safariText.isEmpty {
+            return safariText
+        }
         return nil
     }
     
@@ -53,7 +64,39 @@ public final class ClipboardService: @unchecked Sendable {
     }
     
     public func extractSelectedText() -> String? {
-        return getSelectedTextViaAccessibility() ?? getSelectedText()
+        return getSelectedTextNonDestructively() ?? getSelectedText()
+    }
+    
+    /// Extracts selected text from Safari via AppleScript (`window.getSelection().toString()`),
+    /// avoiding Edit-menu flashing and clipboard clobbering when Safari's AX tree omits selection.
+    public func getSelectedTextViaSafariAppleScript() -> String? {
+        guard let frontApp = NSWorkspace.shared.frontmostApplication,
+              let bundleId = frontApp.bundleIdentifier else {
+            return nil
+        }
+        
+        let appName: String
+        if bundleId == "com.apple.Safari" {
+            appName = "Safari"
+        } else if bundleId == "com.apple.SafariTechnologyPreview" {
+            appName = "Safari Technology Preview"
+        } else {
+            return nil
+        }
+        
+        let source = """
+        tell application "\(appName)"
+            if (count of windows) > 0 then
+                return do JavaScript "window.getSelection().toString()" in current tab of front window
+            end if
+        end tell
+        """
+        guard let script = NSAppleScript(source: source) else { return nil }
+        var errorDict: NSDictionary?
+        let descriptor = script.executeAndReturnError(&errorDict)
+        guard errorDict == nil, let text = descriptor.stringValue else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : text
     }
     
     /// Direct inspection of focused UI element selected text via Accessibility API.

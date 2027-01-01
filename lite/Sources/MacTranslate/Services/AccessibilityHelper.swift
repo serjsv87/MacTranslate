@@ -26,16 +26,17 @@ public enum AccessibilityHelper {
         return promptAccessibilityPermissions()
     }
     
-    /// Conforms to PROJECT.md: static func openAccessibilitySettings()
-    /// Deep-links to macOS System Settings Privacy & Security -> Accessibility
+    /// Deep-links directly to Accessibility / System & App Protection Override (macOS 27.3+).
     public static func openAccessibilitySettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            if NSWorkspace.shared.open(url) {
+        let urls = [
+            "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility",
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+            "x-apple.systempreferences:com.apple.preference.security"
+        ]
+        for raw in urls {
+            if let url = URL(string: raw), NSWorkspace.shared.open(url) {
                 return
             }
-        }
-        if let fallbackUrl = URL(string: "x-apple.systempreferences:com.apple.preference.security") {
-            NSWorkspace.shared.open(fallbackUrl)
         }
     }
     

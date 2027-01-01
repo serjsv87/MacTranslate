@@ -18,7 +18,7 @@ public final class UpdateChecker: Sendable {
         if let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String, !ver.isEmpty {
             return ver
         }
-        return "1.0.6"
+        return "1.0.7"
     }()
     
     private let repoOwner = "serjsv87"

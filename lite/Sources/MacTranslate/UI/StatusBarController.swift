@@ -4,6 +4,8 @@ import Foundation
 @MainActor
 public protocol StatusBarControllerDelegate: AnyObject {
     func statusBarControllerDidRequestTranslateClipboard(_ controller: StatusBarController)
+    func statusBarControllerDidRequestOCR(_ controller: StatusBarController)
+    func statusBarControllerDidRequestSilentOCR(_ controller: StatusBarController)
     func statusBarControllerDidRequestOpenSettings(_ controller: StatusBarController)
     func statusBarControllerDidChangeLanguagePair(_ controller: StatusBarController, primary: String, secondary: String)
 }
@@ -47,6 +49,15 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         statusItem.menu = menu
     }
     
+    /// Temporarily flashes a brief confirmation badge in the menu bar (used by Silent OCR).
+    public func flashFeedback(_ badge: String = "✓ OCR") {
+        guard let button = statusItem.button else { return }
+        button.title = badge
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
+            self?.statusItem.button?.title = "文/A"
+        }
+    }
+    
     public func menuWillOpen(_ menu: NSMenu) {
         buildMenu()
     }
@@ -64,9 +75,15 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         translateItem.target = self
         menu.addItem(translateItem)
         
-        let ocrItem = NSMenuItem(title: L10n("menu.screen_ocr_lite"), action: #selector(proFeatureClicked), keyEquivalent: "")
+        let ocrItem = NSMenuItem(title: L10n("menu.screen_ocr"), action: #selector(ocrClicked), keyEquivalent: "s")
+        ocrItem.keyEquivalentModifierMask = [.option]
         ocrItem.target = self
         menu.addItem(ocrItem)
+        
+        let silentOCRItem = NSMenuItem(title: L10n("menu.silent_ocr"), action: #selector(silentOCRClicked), keyEquivalent: "S")
+        silentOCRItem.keyEquivalentModifierMask = [.option, .shift]
+        silentOCRItem.target = self
+        menu.addItem(silentOCRItem)
         
         let historyItem = NSMenuItem(title: L10n("menu.history_anki_lite"), action: #selector(proFeatureClicked), keyEquivalent: "")
         historyItem.target = self
@@ -136,9 +153,13 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         
         menu.addItem(NSMenuItem.separator())
         
-        // Accessibility status (Only shown if missing!)
+        // Dynamic Permissions Warnings (Only shown if missing!)
         let axTrusted = AccessibilityHelper.isAccessibilityTrusted()
+        let screenTrusted = AccessibilityHelper.isScreenRecordingTrusted()
+        var hasMissing = false
+        
         if !axTrusted {
+            hasMissing = true
             let axItem = NSMenuItem(
                 title: "⚠ \(L10n("settings.permissions_ax_missing"))",
                 action: #selector(openAXClicked),
@@ -146,6 +167,20 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
             )
             axItem.target = self
             menu.addItem(axItem)
+        }
+        
+        if !screenTrusted {
+            hasMissing = true
+            let screenItem = NSMenuItem(
+                title: "⚠ \(L10n("settings.permissions_screen_missing"))",
+                action: #selector(openScreenClicked),
+                keyEquivalent: ""
+            )
+            screenItem.target = self
+            menu.addItem(screenItem)
+        }
+        
+        if hasMissing {
             menu.addItem(NSMenuItem.separator())
         }
         
@@ -180,6 +215,14 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
     
     @objc private func translateClipboardClicked() {
         delegate?.statusBarControllerDidRequestTranslateClipboard(self)
+    }
+    
+    @objc private func ocrClicked() {
+        delegate?.statusBarControllerDidRequestOCR(self)
+    }
+    
+    @objc private func silentOCRClicked() {
+        delegate?.statusBarControllerDidRequestSilentOCR(self)
     }
     
     @objc private func proFeatureClicked() {
@@ -235,6 +278,10 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
     
     @objc private func openAXClicked() {
         AccessibilityHelper.openAccessibilitySettings()
+    }
+    
+    @objc private func openScreenClicked() {
+        AccessibilityHelper.openScreenRecordingSettings()
     }
     
     @objc private func quitClicked() {

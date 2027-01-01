@@ -28,6 +28,8 @@ public final class PreferencesManager: @unchecked Sendable {
         public static let enterKeyAction = "com.mactranslate.enterKeyAction"
         public static let launchAtLogin = "com.mactranslate.launchAtLogin"
         public static let appLanguage = "com.mactranslate.appLanguage"
+        public static let showSelectionIcon = "com.mactranslate.showSelectionIcon"
+        public static let showAppleDictionary = "com.mactranslate.showAppleDictionary"
     }
     
     public init(userDefaults: UserDefaults = .standard) {
@@ -231,6 +233,32 @@ public final class PreferencesManager: @unchecked Sendable {
         }
     }
     
+    public var showSelectionIcon: Bool {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return (defaults.object(forKey: Keys.showSelectionIcon) as? Bool) ?? false
+        }
+        set {
+            lock.lock()
+            defer { lock.unlock() }
+            defaults.set(newValue, forKey: Keys.showSelectionIcon)
+        }
+    }
+    
+    public var showAppleDictionary: Bool {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return (defaults.object(forKey: Keys.showAppleDictionary) as? Bool) ?? true
+        }
+        set {
+            lock.lock()
+            defer { lock.unlock() }
+            defaults.set(newValue, forKey: Keys.showAppleDictionary)
+        }
+    }
+    
     /// Resets all preference keys to defaults (useful for testing).
     public func resetToDefaults() {
         lock.lock()
@@ -243,5 +271,7 @@ public final class PreferencesManager: @unchecked Sendable {
         defaults.removeObject(forKey: Keys.dismissOnOutsideClick)
         defaults.removeObject(forKey: Keys.enterKeyAction)
         defaults.removeObject(forKey: Keys.launchAtLogin)
+        defaults.removeObject(forKey: Keys.showSelectionIcon)
+        defaults.removeObject(forKey: Keys.showAppleDictionary)
     }
 }
